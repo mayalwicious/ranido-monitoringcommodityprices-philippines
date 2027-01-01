@@ -455,6 +455,50 @@ div[data-testid="stMarkdownContainer"] h2.commodity-bar-name {
     white-space: nowrap;
 }
 
+.shift-up {
+    background: var(--accent-rose-soft);
+    color: var(--accent-rose);
+    border-color: var(--accent-rose-border);
+}
+
+.shift-down {
+    background: var(--accent-emerald-soft);
+    color: var(--accent-emerald);
+    border-color: var(--accent-emerald-border);
+}
+
+.unit-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.16rem 0.52rem;
+    border-radius: 6px;
+    background: var(--bg-subtle);
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--ink-muted);
+    white-space: nowrap;
+}
+
+.weights-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    background: var(--accent-blue-soft);
+    border: 1px solid var(--accent-blue-border);
+    border-radius: var(--radius-sm);
+    padding: 0.5rem 0.85rem;
+    margin-bottom: 0.85rem;
+    font-size: 0.78rem;
+    color: var(--ink-secondary);
+}
+
+.weights-banner strong {
+    color: var(--accent-blue);
+    font-weight: 600;
+}
+
 /* -------------------------------------------
    KPI & SNAPSHOT CARDS
 ------------------------------------------- */

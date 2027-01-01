@@ -100,6 +100,8 @@ def render_sidebar_rank_card(
     score: float | None,
     rank: int | None,
     total: int,
+    rank_shift: int = 0,
+    window_label: str | None = None,
 ) -> None:
     tier_label, tier_cls, _ = priority_tier(score)
     score_html = (
@@ -107,10 +109,21 @@ def render_sidebar_rank_card(
         if score is not None
         else '<div class="sidebar-rank-score">N/A</div>'
     )
+    shift_str = ""
+    if rank_shift > 0:
+        shift_str = f" · ↑{rank_shift} vs default"
+    elif rank_shift < 0:
+        shift_str = f" · ↓{abs(rank_shift)} vs default"
+
     rank_str = (
-        f"Rank #{rank} of {total} commodities"
+        f"Rank #{rank} of {total} commodities{shift_str}"
         if rank is not None
         else "Priority score unavailable"
+    )
+    win_html = (
+        f'<div style="font-size:0.7rem;color:#64748B;margin-top:0.2rem;">{_esc(window_label)}</div>'
+        if window_label
+        else ""
     )
     markup = (
         '<div class="sidebar-rank-card">'
@@ -120,6 +133,7 @@ def render_sidebar_rank_card(
         f'<span class="tier-badge {tier_cls}">{_esc(tier_label)}</span>'
         '</div>'
         f'<div class="sidebar-rank-meta">{_esc(rank_str)}</div>'
+        f'{win_html}'
         '</div>'
     )
     st.sidebar.markdown(markup, unsafe_allow_html=True)
@@ -170,7 +184,7 @@ def render_page_header(
         '<div>'
         '<h1 class="page-header-title">Philippine Food Commodity Price Monitor</h1>'
         '<p class="page-header-sub">'
-        'Decision support dashboard for national retail price tracking, short-term forecasting, and CSV dataset auditing.'
+        'Decision support dashboard for national retail price tracking, anomaly alerts, forecasting, and CSV dataset auditing.'
         '</p>'
         '</div>'
         '<div class="page-header-pills">'
@@ -202,9 +216,11 @@ def render_market_pulse(cards: Sequence[Mapping[str, str]]) -> None:
 def render_commodity_bar(
     commodity: str,
     period_label: str,
+    unit_label: str,
     score: float | None,
     rank: int | None,
     total: int,
+    rank_shift: int = 0,
 ) -> None:
     tier_label, tier_cls, _ = priority_tier(score)
     rank_html = (
@@ -212,6 +228,11 @@ def render_commodity_bar(
         if rank is not None
         else '<span class="rank-pill">Unranked</span>'
     )
+    shift_html = ""
+    if rank_shift > 0:
+        shift_html = f'<span class="rank-pill shift-up">&uarr;{rank_shift} vs baseline</span>'
+    elif rank_shift < 0:
+        shift_html = f'<span class="rank-pill shift-down">&darr;{abs(rank_shift)} vs baseline</span>'
     score_html = (
         f'<span class="rank-pill">Score {score:.2f}</span>'
         if score is not None
@@ -221,13 +242,32 @@ def render_commodity_bar(
         '<div class="commodity-bar">'
         '<div class="commodity-bar-left">'
         f'<h2 class="commodity-bar-name">{_esc(commodity)}</h2>'
+        f'<span class="unit-pill">{_esc(unit_label)}</span>'
         f'<span class="commodity-bar-window">{_esc(period_label)}</span>'
         '</div>'
         '<div class="commodity-bar-badges">'
         f'<span class="tier-badge {tier_cls}">{_esc(tier_label)}</span>'
         f'{rank_html}'
+        f'{shift_html}'
         f'{score_html}'
         '</div>'
+        '</div>'
+    )
+    st.markdown(markup, unsafe_allow_html=True)
+
+
+def render_weights_active_banner(
+    w_ov_pct: float,
+    w_rec_pct: float,
+    w_var_pct: float,
+    window_desc: str,
+) -> None:
+    markup = (
+        '<div class="weights-banner">'
+        '<div><strong>Active Simulation Scenario:</strong> '
+        f'Weights {w_ov_pct:.0f}% Overall &middot; {w_rec_pct:.0f}% Recent 3M &middot; {w_var_pct:.0f}% Volatility'
+        '</div>'
+        f'<div>Window: <strong>{_esc(window_desc)}</strong></div>'
         '</div>'
     )
     st.markdown(markup, unsafe_allow_html=True)
@@ -287,8 +327,11 @@ def render_priority_assessment_card(
     overall_score: float,
     recent_score: float,
     variability_score: float,
+    weights_pct: tuple[float, float, float] = (40.0, 30.0, 30.0),
+    window_desc: str = "Baseline common comparison window",
 ) -> None:
     tier_label, tier_cls, _ = priority_tier(score)
+    w_ov, w_rec, w_var = weights_pct
 
     def _bar(name: str, weight: str, value: float, color: str) -> str:
         clamped = max(0.0, min(100.0, float(value)))
@@ -306,14 +349,14 @@ def render_priority_assessment_card(
         )
 
     bars_html = (
-        _bar("Overall Price Increase", "40% weight", overall_score, PALETTE["blue"])
-        + _bar("Recent 3-Month Movement", "30% weight", recent_score, PALETTE["amber"])
-        + _bar("Historical Price Variability", "30% weight", variability_score, PALETTE["emerald"])
+        _bar("Overall Price Increase", f"{w_ov:.0f}% weight", overall_score, PALETTE["blue"])
+        + _bar("Recent 3-Month Movement", f"{w_rec:.0f}% weight", recent_score, PALETTE["amber"])
+        + _bar("Historical Price Variability", f"{w_var:.0f}% weight", variability_score, PALETTE["emerald"])
     )
 
     markup = (
         '<div class="card-panel">'
-        '<div class="panel-eyebrow">Priority Assessment</div>'
+        f'<div class="panel-eyebrow">Priority Assessment &middot; {_esc(window_desc)}</div>'
         '<div class="panel-title">Composite Monitoring Score</div>'
         '<div class="priority-hero-row">'
         '<div>'
@@ -327,11 +370,11 @@ def render_priority_assessment_card(
         '</div>'
         f'<p style="font-size:0.83rem;color:#475569;line-height:1.5;margin:0 0 0.95rem 0;">'
         f'<strong style="color:#0F172A;">{_esc(commodity)}</strong> ranks <strong style="color:#0F172A;">#{rank}</strong> among '
-        f'{total} monitored commodities under the weighted priority index.'
+        f'{total} monitored commodities under the active weighted priority index.'
         '</p>'
         f'{bars_html}'
         '<div class="formula-caption">'
-        'Formula: (Overall &times; 40%) + (Recent 3M &times; 30%) + (Variability CV &times; 30%)'
+        f'Formula: (Overall &times; {w_ov:.0f}%) + (Recent 3M &times; {w_rec:.0f}%) + (Variability CV &times; {w_var:.0f}%)'
         '</div>'
         '</div>'
     )

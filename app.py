@@ -6,6 +6,20 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from analytics import (
+    DEFAULT_WEIGHTS,
+    MONTH_NAMES,
+    ForecastSuite,
+    build_executive_brief_markdown,
+    compute_basket_index,
+    compute_forecast_suite,
+    compute_priority_table,
+    compute_seasonality,
+    detect_price_anomalies,
+    format_php,
+    get_unit_label,
+    normalize_weights,
+)
 from csv_matcher import (
     build_sample_long_csv,
     compare_datasets,
@@ -37,6 +51,7 @@ from ui_components import (
     render_sidebar_section_label,
     render_sidebar_status,
     render_step_header,
+    render_weights_active_banner,
 )
 
 # -----------------------------------------
@@ -59,7 +74,7 @@ PLOTLY_CONFIG = {
 
 
 # -----------------------------------------
-# DATA LOADING
+# DATA LOADING & SESSION STATE
 # -----------------------------------------
 
 
@@ -86,6 +101,16 @@ except FileNotFoundError as error:
     st.error(f"Required data file not found: {error}")
     st.stop()
 
+# Initialize What-If weight session defaults
+if "w_overall" not in st.session_state:
+    st.session_state["w_overall"] = DEFAULT_WEIGHTS[0]
+if "w_recent" not in st.session_state:
+    st.session_state["w_recent"] = DEFAULT_WEIGHTS[1]
+if "w_variability" not in st.session_state:
+    st.session_state["w_variability"] = DEFAULT_WEIGHTS[2]
+if "spike_mom_threshold" not in st.session_state:
+    st.session_state["spike_mom_threshold"] = 15.0
+
 
 # Determine active dataset (saved on disk vs. temporary session preview)
 preview_active = bool(st.session_state.get("preview_active", False))
@@ -93,11 +118,11 @@ preview_active = bool(st.session_state.get("preview_active", False))
 if preview_active:
     prices = st.session_state["preview_prices"].copy()
     indicators = st.session_state["preview_indicators"].copy()
-    priorities = st.session_state["preview_priorities"].copy()
+    raw_priorities = st.session_state["preview_priorities"].copy()
 else:
     prices = base_prices.copy()
     indicators = base_indicators.copy()
-    priorities = base_priorities.copy()
+    raw_priorities = base_priorities.copy()
 
 
 def _reset_session_preview() -> None:
@@ -112,10 +137,21 @@ def _reset_session_preview() -> None:
         st.session_state.pop(key, None)
 
 
+def _reset_weights() -> None:
+    st.session_state["w_overall"] = DEFAULT_WEIGHTS[0]
+    st.session_state["w_recent"] = DEFAULT_WEIGHTS[1]
+    st.session_state["w_variability"] = DEFAULT_WEIGHTS[2]
+
+
+# -----------------------------------------
+# CHART BUILDERS
+# -----------------------------------------
+
+
 def _build_market_pulse_cards(
     priorities_df: pd.DataFrame,
-    indicators_df: pd.DataFrame,
     prices_df: pd.DataFrame,
+    recent_spikes_count: int,
 ) -> list[dict[str, str]]:
     cards: list[dict[str, str]] = []
 
@@ -134,19 +170,10 @@ def _build_market_pulse_cards(
             }
         )
     else:
-        cards.append(
-            {
-                "label": "Top Priority Watch",
-                "headline": "Unavailable",
-                "sub": "No priority data",
-                "tone": "",
-            }
-        )
+        cards.append({"label": "Top Priority Watch", "headline": "Unavailable", "sub": "No data", "tone": ""})
 
-    if not indicators_df.empty and "Overall Price Change (%)" in indicators_df.columns:
-        climber = indicators_df.sort_values(
-            "Overall Price Change (%)", ascending=False
-        ).iloc[0]
+    if not priorities_df.empty and "Overall Price Change (%)" in priorities_df.columns:
+        climber = priorities_df.sort_values("Overall Price Change (%)", ascending=False).iloc[0]
         climber_pct = float(climber["Overall Price Change (%)"])
         cards.append(
             {
@@ -157,42 +184,10 @@ def _build_market_pulse_cards(
             }
         )
     else:
-        cards.append(
-            {
-                "label": "Largest Long-Term Surge",
-                "headline": "Unavailable",
-                "sub": "No indicator data",
-                "tone": "",
-            }
-        )
+        cards.append({"label": "Largest Long-Term Surge", "headline": "Unavailable", "sub": "No data", "tone": ""})
 
-    if not indicators_df.empty and "Recent 3-Month Change (%)" in indicators_df.columns:
-        recent_mover = indicators_df.sort_values(
-            "Recent 3-Month Change (%)", ascending=False
-        ).iloc[0]
-        recent_pct = float(recent_mover["Recent 3-Month Change (%)"])
-        cards.append(
-            {
-                "label": "Steepest 3-Month Rise",
-                "headline": str(recent_mover["Commodity"]),
-                "sub": f"{recent_pct:+.1f}% recent 3M momentum",
-                "tone": "ochre" if recent_pct > 0 else "emerald",
-            }
-        )
-    else:
-        cards.append(
-            {
-                "label": "Steepest 3-Month Rise",
-                "headline": "Unavailable",
-                "sub": "No indicator data",
-                "tone": "",
-            }
-        )
-
-    if not indicators_df.empty and "Price Variability CV (%)" in indicators_df.columns:
-        volatile = indicators_df.sort_values(
-            "Price Variability CV (%)", ascending=False
-        ).iloc[0]
+    if not priorities_df.empty and "Price Variability CV (%)" in priorities_df.columns:
+        volatile = priorities_df.sort_values("Price Variability CV (%)", ascending=False).iloc[0]
         vol_cv = float(volatile["Price Variability CV (%)"])
         cards.append(
             {
@@ -203,14 +198,16 @@ def _build_market_pulse_cards(
             }
         )
     else:
-        cards.append(
-            {
-                "label": "Monitored Basket",
-                "headline": f"{prices_df['Commodity'].nunique()} Commodities",
-                "sub": f"{len(prices_df):,} monthly records",
-                "tone": "emerald",
-            }
-        )
+        cards.append({"label": "Highest Price Volatility", "headline": "Unavailable", "sub": "No data", "tone": ""})
+
+    cards.append(
+        {
+            "label": "Recent Spike Alerts (12M)",
+            "headline": f"{recent_spikes_count} Flagged Event{'s' if recent_spikes_count != 1 else ''}",
+            "sub": f"Across {prices_df['Commodity'].nunique()} monitored commodities",
+            "tone": "alert" if recent_spikes_count >= 5 else ("ochre" if recent_spikes_count > 0 else "emerald"),
+        }
+    )
 
     return cards
 
@@ -222,8 +219,11 @@ def _build_trend_chart(
     end_date,
     compare_commodities: list[str],
     indexed_mode: bool,
+    commodity_spikes: pd.DataFrame | None = None,
+    show_spikes: bool = True,
 ) -> go.Figure:
     fig = go.Figure()
+    unit_lbl = get_unit_label(selected_commodity)
 
     primary_df = prices_df[
         (prices_df["Commodity"] == selected_commodity)
@@ -246,7 +246,7 @@ def _build_trend_chart(
                 ),
                 fill="tozeroy",
                 fillcolor=PALETTE["blue_fill"],
-                hovertemplate="<b>%{x|%b %Y}</b><br>Retail Price: %{y:,.2f}<extra></extra>",
+                hovertemplate="<b>%{x|%b %Y}</b><br>Retail Price: ₱%{y:,.2f}<extra></extra>",
             )
         )
 
@@ -257,7 +257,7 @@ def _build_trend_chart(
                 line_dash="dot",
                 line_width=1.4,
                 line_color=PALETTE["ink_muted"],
-                annotation_text=f" Period Avg: {avg_val:,.2f} ",
+                annotation_text=f" Period Avg: ₱{avg_val:,.2f} ",
                 annotation_position="top left",
                 annotation_bgcolor="rgba(255,255,255,0.92)",
                 annotation_font=dict(family=FONT_FAMILY, size=11, color=PALETTE["ink_muted"]),
@@ -273,7 +273,7 @@ def _build_trend_chart(
                     y=[peak_row["Retail Price"]],
                     mode="markers+text",
                     name="Peak",
-                    text=[f"Peak {peak_row['Retail Price']:,.2f}"],
+                    text=[f"Peak ₱{peak_row['Retail Price']:,.2f}"],
                     textposition="top center",
                     textfont=dict(family=FONT_FAMILY, size=11, color=PALETTE["rose"]),
                     marker=dict(
@@ -282,7 +282,7 @@ def _build_trend_chart(
                         color=PALETTE["rose"],
                         line=dict(color="#FFFFFF", width=1.8),
                     ),
-                    hovertemplate="<b>Period Peak (%{x|%b %Y})</b><br>%{y:,.2f}<extra></extra>",
+                    hovertemplate="<b>Period Peak (%{x|%b %Y})</b><br>₱%{y:,.2f}<extra></extra>",
                 )
             )
             fig.add_trace(
@@ -291,7 +291,7 @@ def _build_trend_chart(
                     y=[low_row["Retail Price"]],
                     mode="markers+text",
                     name="Low",
-                    text=[f"Low {low_row['Retail Price']:,.2f}"],
+                    text=[f"Low ₱{low_row['Retail Price']:,.2f}"],
                     textposition="bottom center",
                     textfont=dict(family=FONT_FAMILY, size=11, color=PALETTE["emerald"]),
                     marker=dict(
@@ -300,16 +300,41 @@ def _build_trend_chart(
                         color=PALETTE["emerald"],
                         line=dict(color="#FFFFFF", width=1.8),
                     ),
-                    hovertemplate="<b>Period Low (%{x|%b %Y})</b><br>%{y:,.2f}<extra></extra>",
+                    hovertemplate="<b>Period Low (%{x|%b %Y})</b><br>₱%{y:,.2f}<extra></extra>",
+                )
+            )
+
+        if show_spikes and commodity_spikes is not None and not commodity_spikes.empty:
+            fig.add_trace(
+                go.Scatter(
+                    x=commodity_spikes["Period"],
+                    y=commodity_spikes["Retail Price"],
+                    mode="markers",
+                    name="Price Spike",
+                    marker=dict(
+                        symbol="triangle-up",
+                        size=11,
+                        color=PALETTE["amber"],
+                        line=dict(color="#FFFFFF", width=1.5),
+                    ),
+                    customdata=commodity_spikes["Trigger Reason"],
+                    hovertemplate=(
+                        "<b>Spike Alert (%{x|%b %Y})</b><br>"
+                        "Price: ₱%{y:,.2f}<br>"
+                        "%{customdata}<extra></extra>"
+                    ),
                 )
             )
 
         y_min = float(primary_df["Retail Price"].min())
         y_max = float(primary_df["Retail Price"].max())
         y_span = max(y_max - y_min, y_max * 0.1, 1.0)
-        fig.update_yaxes(range=[max(0.0, y_min - y_span * 0.22), y_max + y_span * 0.22])
+        fig.update_yaxes(
+            range=[max(0.0, y_min - y_span * 0.22), y_max + y_span * 0.22],
+            tickprefix="₱",
+        )
 
-        yaxis_label = "Retail Price (PSA Unit)"
+        yaxis_label = f"Retail Price ({unit_lbl})"
         chart_title = "Monthly Retail Price Trend"
     else:
         all_selected = [selected_commodity] + compare_commodities
@@ -332,7 +357,7 @@ def _build_trend_chart(
                     y_vals = (y_vals / base_val) * 100.0
                 hover_tpl = "<b>" + comm + "</b>: %{y:.1f} (idx)<extra></extra>"
             else:
-                hover_tpl = "<b>" + comm + "</b>: %{y:,.2f}<extra></extra>"
+                hover_tpl = "<b>" + comm + "</b>: ₱%{y:,.2f}<extra></extra>"
 
             is_primary = idx == 0
             fig.add_trace(
@@ -344,7 +369,6 @@ def _build_trend_chart(
                     line=dict(
                         color=series_colors[idx % len(series_colors)],
                         width=2.6 if is_primary else 2.0,
-                        dash="solid",
                     ),
                     marker=dict(size=5) if is_primary else None,
                     hovertemplate=hover_tpl,
@@ -365,7 +389,8 @@ def _build_trend_chart(
             yaxis_label = "Indexed Price (Start = 100)"
             chart_title = "Indexed Peer Comparison"
         else:
-            yaxis_label = "Retail Price (PSA Unit)"
+            fig.update_yaxes(tickprefix="₱")
+            yaxis_label = "Retail Price (₱/kg)"
             chart_title = "Retail Price Comparison"
 
     apply_saas_chart_theme(
@@ -375,7 +400,7 @@ def _build_trend_chart(
         yaxis_title=yaxis_label,
         height=410,
         show_legend=True,
-        margin=dict(l=76, r=30, t=98, b=62),
+        margin=dict(l=80, r=30, t=98, b=62),
         legend_x=1.0,
         legend_xanchor="right",
     )
@@ -402,25 +427,146 @@ def _build_trend_chart(
     return fig
 
 
-def _build_forecast_chart(
-    monthly_prices: pd.Series,
-    backtest_forecast: pd.Series,
-    forecast_month: pd.Period,
-    next_month_forecast: float,
+def _build_seasonality_heatmap(pivot_df: pd.DataFrame, commodity: str) -> go.Figure:
+    z_vals = pivot_df.values
+    text_matrix = [
+        [f"₱{v:,.0f}" if pd.notna(v) else "" for v in row]
+        for row in z_vals
+    ]
+
+    fig = go.Figure(
+        data=go.Heatmap(
+            z=z_vals,
+            x=list(pivot_df.columns),
+            y=[str(yr) for yr in pivot_df.index],
+            text=text_matrix,
+            texttemplate="%{text}",
+            textfont=dict(family=FONT_FAMILY, size=10.5),
+            colorscale=[
+                [0.0, "#EFF6FF"],
+                [0.35, "#BFDBFE"],
+                [0.65, "#60A5FA"],
+                [0.85, "#F59E0B"],
+                [1.0, "#E11D48"],
+            ],
+            hoverongaps=False,
+            hovertemplate="<b>%{x} %{y}</b><br>Avg Price: ₱%{z:,.2f}<extra></extra>",
+            colorbar=dict(
+                title=dict(text="₱", font=dict(family=FONT_FAMILY, size=11, color=PALETTE["ink_muted"])),
+                tickprefix="₱",
+                thickness=12,
+                len=0.85,
+                tickfont=dict(family=FONT_FAMILY, size=10.5, color=PALETTE["ink_muted"]),
+            ),
+        )
+    )
+
+    apply_saas_chart_theme(
+        fig,
+        title=f"Monthly Price Heatmap — {commodity}",
+        xaxis_title="Calendar Month",
+        yaxis_title="Year",
+        height=max(300, len(pivot_df) * 38 + 115),
+        show_legend=False,
+        margin=dict(l=64, r=36, t=68, b=58),
+    )
+    fig.update_layout(hovermode="closest")
+    fig.update_yaxes(autorange="reversed", showgrid=False, type="category")
+    fig.update_xaxes(showgrid=False)
+    return fig
+
+
+def _build_yoy_overlay_chart(pivot_df: pd.DataFrame, commodity: str) -> go.Figure:
+    fig = go.Figure()
+    years = list(pivot_df.index)
+    latest_year = years[-1] if years else None
+    prev_year = years[-2] if len(years) >= 2 else None
+
+    muted_palette = ["#CBD5E1", "#94A3B8", "#64748B", "#475569", "#0D9488"]
+
+    for idx, yr in enumerate(years):
+        row_vals = pivot_df.loc[yr]
+        if yr == latest_year:
+            color, width, opacity = PALETTE["blue"], 2.8, 1.0
+        elif yr == prev_year:
+            color, width, opacity = PALETTE["emerald"], 2.2, 0.9
+        else:
+            color = muted_palette[idx % len(muted_palette)]
+            width, opacity = 1.5, 0.65
+
+        fig.add_trace(
+            go.Scatter(
+                x=MONTH_NAMES,
+                y=row_vals.values,
+                mode="lines+markers" if yr in (latest_year, prev_year) else "lines",
+                name=str(yr),
+                opacity=opacity,
+                line=dict(color=color, width=width),
+                marker=dict(size=5) if yr in (latest_year, prev_year) else None,
+                hovertemplate=f"<b>{yr} %{{x}}</b>: ₱%{{y:,.2f}}<extra></extra>",
+            )
+        )
+
+    apply_saas_chart_theme(
+        fig,
+        title=f"Year-over-Year Seasonal Overlay — {commodity}",
+        xaxis_title="Calendar Month",
+        yaxis_title=f"Retail Price ({get_unit_label(commodity)})",
+        height=350,
+        show_legend=True,
+        margin=dict(l=80, r=28, t=92, b=58),
+        legend_x=1.0,
+        legend_xanchor="right",
+    )
+    fig.update_yaxes(tickprefix="₱")
+    return fig
+
+
+def _build_forecast_suite_chart(
+    suite: ForecastSuite,
+    commodity: str,
+    view_mode: str,
+    show_band: bool,
 ) -> go.Figure:
     fig = go.Figure()
+    actual_x = suite.monthly_prices.index.to_timestamp()
+    actual_y = suite.monthly_prices.values
+    last_actual_ts = suite.monthly_prices.index[-1].to_timestamp()
+    last_actual_val = suite.latest_actual
+    next_ts = suite.forecast_month.to_timestamp()
 
-    actual_x = monthly_prices.index.to_timestamp()
-    actual_y = monthly_prices.values
+    # Determine which primary model drives the ±MAE band
+    if view_mode == "Compare 3M SMA vs EWMA":
+        primary_key = suite.best_model_key if suite.best_model_key in ("3M SMA", "EWMA") else "3M SMA"
+        keys_to_plot = [k for k in ("3M SMA", "EWMA") if k in suite.models]
+    else:
+        primary_key = view_mode if view_mode in suite.models else next(iter(suite.models))
+        keys_to_plot = [primary_key]
 
-    bt_valid = backtest_forecast.dropna()
-    bt_x = bt_valid.index.to_timestamp()
-    bt_y = bt_valid.values
+    primary_model = suite.models[primary_key]
 
-    last_actual_ts = monthly_prices.index[-1].to_timestamp()
-    last_actual_val = float(monthly_prices.iloc[-1])
-    next_ts = forecast_month.to_timestamp()
+    # Optional shaded ±MAE historical confidence band
+    if show_band:
+        bt_s = primary_model["backtest"].dropna()
+        mae = primary_model["mae"]
+        band_x = list(bt_s.index.to_timestamp()) + [next_ts]
+        band_mid = list(bt_s.values) + [primary_model["next_forecast"]]
+        upper = [v + mae for v in band_mid]
+        lower = [max(0.0, v - mae) for v in band_mid]
 
+        fig.add_trace(
+            go.Scatter(
+                x=band_x + band_x[::-1],
+                y=upper + lower[::-1],
+                fill="toself",
+                fillcolor="rgba(37, 99, 235, 0.08)",
+                line=dict(color="rgba(0,0,0,0)"),
+                name=f"±MAE Band ({primary_key}: ±₱{mae:,.2f})",
+                hoverinfo="skip",
+            )
+        )
+
+    # Actual series
     fig.add_trace(
         go.Scatter(
             x=actual_x,
@@ -428,28 +574,40 @@ def _build_forecast_chart(
             mode="lines+markers",
             name="Actual Price",
             line=dict(color=PALETTE["blue"], width=2.4),
-            marker=dict(size=4.5, color=PALETTE["blue"]),
-            fill="tozeroy",
-            fillcolor="rgba(37, 99, 235, 0.07)",
-            hovertemplate="<b>Actual (%{x|%b %Y})</b>: %{y:,.2f}<extra></extra>",
+            marker=dict(size=4.2, color=PALETTE["blue"]),
+            hovertemplate="<b>Actual (%{x|%b %Y})</b>: ₱%{y:,.2f}<extra></extra>",
         )
     )
 
-    fig.add_trace(
-        go.Scatter(
-            x=bt_x,
-            y=bt_y,
-            mode="lines",
-            name="3-Month MA Backtest",
-            line=dict(color=PALETTE["amber"], width=2.0, dash="dot"),
-            hovertemplate="<b>Backtest Est. (%{x|%b %Y})</b>: %{y:,.2f}<extra></extra>",
+    model_styles = {
+        "3M SMA": (PALETTE["amber"], "dot"),
+        "EWMA": (PALETTE["emerald"], "dashdot"),
+        "Seasonal 12M": (PALETTE["indigo"], "dash"),
+    }
+
+    for k in keys_to_plot:
+        m = suite.models[k]
+        bt = m["backtest"].dropna()
+        col, dash = model_styles.get(k, (PALETTE["slate"], "dot"))
+        fig.add_trace(
+            go.Scatter(
+                x=bt.index.to_timestamp(),
+                y=bt.values,
+                mode="lines",
+                name=f"{k} Backtest",
+                line=dict(color=col, width=2.0, dash=dash),
+                hovertemplate=f"<b>{k} Est. (%{{x|%b %Y}})</b>: ₱%{{y:,.2f}}<extra></extra>",
+            )
         )
-    )
+
+    # Highlighted next-month projection for the primary model
+    next_val = primary_model["next_forecast"]
+    next_mae = primary_model["mae"]
 
     fig.add_trace(
         go.Scatter(
             x=[last_actual_ts, next_ts],
-            y=[last_actual_val, next_month_forecast],
+            y=[last_actual_val, next_val],
             mode="lines",
             showlegend=False,
             line=dict(color=PALETTE["rose"], width=2.2, dash="dash"),
@@ -460,10 +618,10 @@ def _build_forecast_chart(
     fig.add_trace(
         go.Scatter(
             x=[next_ts],
-            y=[next_month_forecast],
+            y=[next_val],
             mode="markers+text",
-            name=f"Forecast ({forecast_month.strftime('%b %Y')})",
-            text=[f"{next_month_forecast:,.2f}"],
+            name=f"{primary_key} Forecast ({suite.forecast_month.strftime('%b %Y')})",
+            text=[f"₱{next_val:,.2f}"],
             textposition="top center",
             textfont=dict(family=FONT_FAMILY, size=11.5, color=PALETTE["rose"]),
             marker=dict(
@@ -472,33 +630,46 @@ def _build_forecast_chart(
                 color=PALETTE["rose"],
                 line=dict(color="#FFFFFF", width=2),
             ),
+            error_y=dict(
+                type="constant",
+                value=next_mae if show_band else 0,
+                visible=show_band,
+                color="rgba(225, 29, 72, 0.55)",
+                thickness=1.6,
+                width=6,
+            ),
             hovertemplate=(
-                f"<b>Estimated {forecast_month.strftime('%B %Y')}</b>: "
-                "%{y:,.2f}<extra></extra>"
+                f"<b>{primary_key} ({suite.forecast_month.strftime('%B %Y')})</b><br>"
+                f"Estimate: ₱%{{y:,.2f}}<br>"
+                f"±MAE Range: ₱{max(0.0, next_val - next_mae):,.2f} – ₱{next_val + next_mae:,.2f}"
+                "<extra></extra>"
             ),
         )
     )
 
-    all_vals = pd.concat([monthly_prices.dropna(), pd.Series([next_month_forecast])])
+    all_vals = pd.concat([suite.monthly_prices.dropna(), pd.Series([next_val + next_mae, max(0.0, next_val - next_mae)])])
     y_min, y_max = float(all_vals.min()), float(all_vals.max())
     y_span = max(y_max - y_min, y_max * 0.1, 1.0)
-    fig.update_yaxes(range=[max(0.0, y_min - y_span * 0.16), y_max + y_span * 0.22])
+    fig.update_yaxes(
+        range=[max(0.0, y_min - y_span * 0.15), y_max + y_span * 0.22],
+        tickprefix="₱",
+    )
 
     apply_saas_chart_theme(
         fig,
-        title="Actual Retail Price vs. 3-Month Moving Average",
+        title=f"Forecast & Backtesting Comparison — {commodity}",
         xaxis_title="Month",
-        yaxis_title="Retail Price (PSA Unit)",
-        height=420,
+        yaxis_title=f"Retail Price ({get_unit_label(commodity)})",
+        height=430,
         show_legend=True,
-        margin=dict(l=76, r=42, t=96, b=62),
+        margin=dict(l=80, r=42, t=98, b=62),
         legend_x=0.0,
         legend_xanchor="left",
     )
     return fig
 
 
-def _build_residuals_chart(evaluation: pd.DataFrame) -> go.Figure:
+def _build_residuals_chart(evaluation: pd.DataFrame, model_label: str) -> go.Figure:
     residuals = evaluation["Actual Price"] - evaluation["Forecast Price"]
     x_ts = residuals.index.to_timestamp()
     colors = [
@@ -514,7 +685,7 @@ def _build_residuals_chart(evaluation: pd.DataFrame) -> go.Figure:
                 marker_color=colors,
                 marker_line_width=0,
                 opacity=0.84,
-                hovertemplate="<b>%{x|%b %Y}</b><br>Error (Actual − Forecast): %{y:+,.2f}<extra></extra>",
+                hovertemplate="<b>%{x|%b %Y}</b><br>Error (Actual − Forecast): ₱%{y:+,.2f}<extra></extra>",
             )
         ]
     )
@@ -522,18 +693,67 @@ def _build_residuals_chart(evaluation: pd.DataFrame) -> go.Figure:
 
     apply_saas_chart_theme(
         fig,
-        title="Monthly Backtesting Residuals (Actual − Forecast)",
+        title=f"Monthly Backtesting Residuals — {model_label}",
         xaxis_title="Month",
-        yaxis_title="Price Error",
-        height=300,
+        yaxis_title="Price Error (₱)",
+        height=295,
         show_legend=False,
         margin=dict(l=76, r=30, t=68, b=60),
     )
+    fig.update_yaxes(tickprefix="₱")
+    return fig
+
+
+def _build_basket_chart(basket_df: pd.DataFrame, mode: str) -> go.Figure:
+    fig = go.Figure()
+    is_cost = mode == "Total Basket Cost (₱)"
+    y_col = "Basket Cost" if is_cost else "Basket Index"
+
+    fig.add_trace(
+        go.Scatter(
+            x=basket_df["Period"],
+            y=basket_df[y_col],
+            mode="lines+markers",
+            name=mode,
+            line=dict(color=PALETTE["blue"], width=2.5),
+            marker=dict(size=4.5, color=PALETTE["blue"]),
+            fill="tozeroy",
+            fillcolor=PALETTE["blue_fill"],
+            hovertemplate=(
+                "<b>%{x|%b %Y}</b><br>Basket Cost: ₱%{y:,.2f}<extra></extra>"
+                if is_cost
+                else "<b>%{x|%b %Y}</b><br>Basket Index: %{y:.1f}<extra></extra>"
+            ),
+        )
+    )
+
+    if not is_cost:
+        fig.add_hline(
+            y=100,
+            line_dash="dot",
+            line_width=1.2,
+            line_color=PALETTE["ink_muted"],
+            annotation_text=" Baseline = 100 ",
+            annotation_position="bottom left",
+            annotation_bgcolor="rgba(255,255,255,0.92)",
+            annotation_font=dict(family=FONT_FAMILY, size=11, color=PALETTE["ink_muted"]),
+        )
+
+    apply_saas_chart_theme(
+        fig,
+        title="Philippine Household Food Basket Trajectory",
+        xaxis_title="Month",
+        yaxis_title="1-Unit Basket Cost (₱)" if is_cost else "Basket Index (Start = 100)",
+        height=320,
+        show_legend=False,
+        margin=dict(l=80, r=28, t=68, b=58),
+    )
+    if is_cost:
+        fig.update_yaxes(tickprefix="₱")
     return fig
 
 
 def _short_commodity_label(name: str) -> str:
-    """Compact label for scatter plots while full names remain in hover tooltips."""
     cleaned = str(name)
     if "(" in cleaned:
         cleaned = cleaned.split("(")[0].strip()
@@ -545,10 +765,7 @@ def _short_commodity_label(name: str) -> str:
 def _build_ranking_chart(priorities_df: pd.DataFrame, selected_commodity: str) -> go.Figure:
     ranking = priorities_df.sort_values("Monitoring Priority Score", ascending=True)
     bar_colors = [priority_tier(float(s))[2] for s in ranking["Monitoring Priority Score"]]
-    line_widths = [
-        2.4 if c == selected_commodity else 0
-        for c in ranking["Commodity"]
-    ]
+    line_widths = [2.4 if c == selected_commodity else 0 for c in ranking["Commodity"]]
     line_colors = [
         PALETTE["ink_primary"] if c == selected_commodity else "rgba(0,0,0,0)"
         for c in ranking["Commodity"]
@@ -568,11 +785,7 @@ def _build_ranking_chart(priorities_df: pd.DataFrame, selected_commodity: str) -
                 text=[f"{s:.2f}" for s in ranking["Monitoring Priority Score"]],
                 textposition="outside",
                 cliponaxis=False,
-                textfont=dict(
-                    family=FONT_FAMILY,
-                    size=11.5,
-                    color=PALETTE["ink_primary"],
-                ),
+                textfont=dict(family=FONT_FAMILY, size=11.5, color=PALETTE["ink_primary"]),
                 hovertemplate="<b>%{y}</b><br>Monitoring Priority Score: %{x:.2f} / 100<extra></extra>",
             )
         ]
@@ -648,7 +861,6 @@ def _build_priority_matrix_chart(
     x_lo, x_hi = x_min - x_pad, x_max + x_pad
     y_lo, y_hi = max(0.0, y_min - y_pad), y_max + y_pad
 
-    # Collision-avoiding label annotations in approximate pixel space
     plot_w, plot_h = 410.0, 330.0
     placed_boxes: list[tuple[float, float, float, float]] = []
 
@@ -663,26 +875,11 @@ def _build_priority_matrix_chart(
     ]
 
     candidate_offsets = [
-        (0, -24),
-        (0, 24),
-        (38, 0),
-        (-38, 0),
-        (36, -22),
-        (-36, -22),
-        (36, 22),
-        (-36, 22),
-        (0, -40),
-        (0, 40),
-        (56, -18),
-        (-56, -18),
-        (56, 20),
-        (-56, 20),
-        (48, -38),
-        (-48, -38),
-        (48, 38),
-        (-48, 38),
-        (72, 0),
-        (-72, 0),
+        (0, -24), (0, 24), (38, 0), (-38, 0),
+        (36, -22), (-36, -22), (36, 22), (-36, 22),
+        (0, -40), (0, 40), (56, -18), (-56, -18),
+        (56, 20), (-56, 20), (48, -38), (-48, -38),
+        (48, 38), (-48, 38), (72, 0), (-72, 0),
     ]
 
     order = df.sort_values("Monitoring Priority Score", ascending=False).index.tolist()
@@ -786,7 +983,7 @@ def _build_priority_matrix_chart(
 
 
 # -----------------------------------------
-# SIDEBAR CONTROLS & STATUS
+# SIDEBAR CONTROLS & SIMULATION SCENARIO
 # -----------------------------------------
 
 coverage_start = prices["Period"].min().strftime("%b %Y")
@@ -804,28 +1001,8 @@ selected_commodity = st.sidebar.selectbox(
     label_visibility="collapsed",
 )
 
-selected_priority = (
-    priorities[priorities["Commodity"] == selected_commodity]
-    if not priorities.empty
-    else pd.DataFrame()
-)
-sel_score = (
-    float(selected_priority.iloc[0]["Monitoring Priority Score"])
-    if not selected_priority.empty
-    else None
-)
-sel_rank = (
-    int(selected_priority.iloc[0]["Priority Rank"])
-    if not selected_priority.empty
-    else None
-)
-
-render_sidebar_rank_card(
-    commodity=selected_commodity,
-    score=sel_score,
-    rank=sel_rank,
-    total=len(priorities),
-)
+# Reserve placeholder for sidebar rank card so it reflects active What-If weights & date window
+sidebar_rank_placeholder = st.sidebar.empty()
 
 render_sidebar_section_label("Analysis Period")
 min_date = prices["Period"].min().date()
@@ -859,6 +1036,96 @@ else:
         label_visibility="collapsed",
     )
 
+# Validate selected date window
+valid_date_selection = True
+start_date, end_date = min_date, max_date
+if not isinstance(selected_dates, (tuple, list)) or len(selected_dates) != 2:
+    valid_date_selection = False
+else:
+    start_date, end_date = selected_dates
+    if start_date > end_date:
+        valid_date_selection = False
+
+# Priority Scoring Window & What-If Weights
+render_sidebar_section_label("Priority Model Controls")
+scoring_window_mode = st.sidebar.radio(
+    "Priority Scoring Window",
+    options=["Baseline Window", "Selected Period"],
+    horizontal=True,
+    index=0,
+    help="Baseline uses the common PSA comparison window; Selected Period recalculates scores for your chosen dates.",
+)
+use_selected_window = scoring_window_mode == "Selected Period" and valid_date_selection
+
+with st.sidebar.expander("What-If Priority Weights", expanded=False):
+    st.caption("Adjust factor weights to test monitoring scenarios (auto-normalized to 100%).")
+    w_ov_raw = st.slider("Overall Price Increase", 0, 100, key="w_overall", step=5)
+    w_rec_raw = st.slider("Recent 3-Month Movement", 0, 100, key="w_recent", step=5)
+    w_var_raw = st.slider("Price Variability (CV)", 0, 100, key="w_variability", step=5)
+
+    w_ov_n, w_rec_n, w_var_n = normalize_weights(w_ov_raw, w_rec_raw, w_var_raw)
+    st.caption(
+        f"Effective weights: **{w_ov_n * 100:.0f}%** Overall · "
+        f"**{w_rec_n * 100:.0f}%** Recent 3M · **{w_var_n * 100:.0f}%** CV"
+    )
+    st.button("Reset to Default (40/30/30)", on_click=_reset_weights, width="stretch")
+
+active_weights_raw = (
+    st.session_state["w_overall"],
+    st.session_state["w_recent"],
+    st.session_state["w_variability"],
+)
+w_ov_norm, w_rec_norm, w_var_norm = normalize_weights(*active_weights_raw)
+weights_pct = (w_ov_norm * 100.0, w_rec_norm * 100.0, w_var_norm * 100.0)
+is_custom_scenario = (
+    round(weights_pct[0]) != 40
+    or round(weights_pct[1]) != 30
+    or round(weights_pct[2]) != 30
+    or use_selected_window
+)
+
+# Compute live priorities with active weights & window
+priorities, priority_window_desc = compute_priority_table(
+    prices_df=prices,
+    base_priorities_df=raw_priorities,
+    weights=active_weights_raw,
+    use_selected_window=use_selected_window,
+    start_date=start_date,
+    end_date=end_date,
+)
+
+selected_priority = (
+    priorities[priorities["Commodity"] == selected_commodity]
+    if not priorities.empty
+    else pd.DataFrame()
+)
+sel_score = (
+    float(selected_priority.iloc[0]["Monitoring Priority Score"])
+    if not selected_priority.empty
+    else None
+)
+sel_rank = (
+    int(selected_priority.iloc[0]["Priority Rank"])
+    if not selected_priority.empty
+    else None
+)
+sel_shift = (
+    int(selected_priority.iloc[0]["Rank Shift"])
+    if not selected_priority.empty and "Rank Shift" in selected_priority.columns
+    else 0
+)
+
+# Populate sidebar rank card with live values
+with sidebar_rank_placeholder.container():
+    render_sidebar_rank_card(
+        commodity=selected_commodity,
+        score=sel_score,
+        rank=sel_rank,
+        total=len(priorities),
+        rank_shift=sel_shift if is_custom_scenario else 0,
+        window_label=priority_window_desc if is_custom_scenario else None,
+    )
+
 render_sidebar_section_label("Peer Comparison")
 peer_options = [c for c in commodities if c != selected_commodity]
 compare_commodities = st.sidebar.multiselect(
@@ -889,14 +1156,44 @@ render_sidebar_status(
 
 if preview_active:
     st.sidebar.write("")
-    if st.sidebar.button(
-        "Reset Session Preview",
-        key="sidebar_reset_preview",
-        width="stretch",
-    ):
+    if st.sidebar.button("Reset Session Preview", key="sidebar_reset_preview", width="stretch"):
         _reset_session_preview()
         st.session_state["flash_message"] = "Reset to the saved project dataset."
         st.rerun()
+
+
+# -----------------------------------------
+# COMPUTE SHARED ANALYTICS (ANOMALIES & BASKET)
+# -----------------------------------------
+
+anomalies_all = detect_price_anomalies(
+    prices,
+    mom_threshold_pct=float(st.session_state["spike_mom_threshold"]),
+    z_threshold=2.0,
+)
+
+max_period_ts = prices["Period"].max()
+recent_12m_cutoff = max_period_ts - pd.DateOffset(months=12)
+recent_spikes_df = (
+    anomalies_all[(anomalies_all["Is Spike"]) & (anomalies_all["Period"] >= recent_12m_cutoff)]
+    .sort_values("Period", ascending=False)
+    if not anomalies_all.empty
+    else pd.DataFrame()
+)
+
+basket_df, basket_meta = compute_basket_index(
+    prices,
+    start_date=start_date if valid_date_selection else None,
+    end_date=end_date if valid_date_selection else None,
+)
+
+filtered = pd.DataFrame()
+if valid_date_selection:
+    filtered = prices[
+        (prices["Commodity"] == selected_commodity)
+        & (prices["Period"] >= pd.Timestamp(start_date))
+        & (prices["Period"] <= pd.Timestamp(end_date))
+    ].sort_values("Period")
 
 
 # -----------------------------------------
@@ -926,37 +1223,15 @@ if preview_active:
             tone="amber",
         )
     with banner_col2:
-        if st.button(
-            "Reset to Saved Data",
-            key="banner_reset_preview",
-            width="stretch",
-        ):
+        if st.button("Reset to Saved Data", key="banner_reset_preview", width="stretch"):
             _reset_session_preview()
             st.session_state["flash_message"] = "Reset to the saved project dataset."
             st.rerun()
 
-
-# -----------------------------------------
-# VALIDATE DATE SELECTION ONCE
-# -----------------------------------------
-
-valid_date_selection = True
-start_date, end_date = min_date, max_date
-
-if not isinstance(selected_dates, (tuple, list)) or len(selected_dates) != 2:
-    valid_date_selection = False
-else:
-    start_date, end_date = selected_dates
-    if start_date > end_date:
-        valid_date_selection = False
-
-filtered = pd.DataFrame()
-if valid_date_selection:
-    filtered = prices[
-        (prices["Commodity"] == selected_commodity)
-        & (prices["Period"] >= pd.Timestamp(start_date))
-        & (prices["Period"] <= pd.Timestamp(end_date))
-    ].sort_values("Period")
+if is_custom_scenario:
+    render_weights_active_banner(
+        weights_pct[0], weights_pct[1], weights_pct[2], priority_window_desc
+    )
 
 
 # -----------------------------------------
@@ -986,6 +1261,7 @@ with tab_overview:
     elif filtered.empty:
         st.warning("No price records are available for this commodity and period selection.")
     else:
+        unit_label = get_unit_label(selected_commodity)
         period_str = (
             f"{filtered.iloc[0]['Period'].strftime('%b %Y')} – "
             f"{filtered.iloc[-1]['Period'].strftime('%b %Y')}"
@@ -994,9 +1270,11 @@ with tab_overview:
         render_commodity_bar(
             commodity=selected_commodity,
             period_label=period_str,
+            unit_label=unit_label,
             score=sel_score,
             rank=sel_rank,
             total=len(priorities),
+            rank_shift=sel_shift if is_custom_scenario else 0,
         )
 
         first_price = float(filtered.iloc[0]["Retail Price"])
@@ -1043,26 +1321,44 @@ with tab_overview:
         else:
             vol_str, vol_tag, vol_tone = f"{variability:.2f}%", "Steady", "down"
 
+        # Spikes within filtered window for this commodity
+        commodity_window_spikes = (
+            anomalies_all[
+                (anomalies_all["Commodity"] == selected_commodity)
+                & (anomalies_all["Is Spike"])
+                & (anomalies_all["Period"] >= pd.Timestamp(start_date))
+                & (anomalies_all["Period"] <= pd.Timestamp(end_date))
+            ]
+            if not anomalies_all.empty
+            else pd.DataFrame()
+        )
+        spike_count = len(commodity_window_spikes)
+        spike_foot = (
+            f"{len(filtered):,} obs · {spike_count} price spike{'s' if spike_count != 1 else ''}"
+            if spike_count > 0
+            else f"{len(filtered):,} obs · No spikes flagged"
+        )
+
         render_kpi_row(
             [
                 {
-                    "label": "Latest Retail Price",
-                    "value": f"{latest_price:,.2f}",
+                    "label": f"Latest Retail Price ({unit_label})",
+                    "value": format_php(latest_price),
                     "delta": mom_delta_str,
                     "delta_tone": mom_tone,
-                    "foot": f"As of {latest_month_str} (PSA unit)",
+                    "foot": f"As of {latest_month_str} (PSA national avg)",
                 },
                 {
                     "label": "Period Price Change",
                     "value": period_change_str,
-                    "delta": f"{latest_price - first_price:+,.2f}",
+                    "delta": f"{latest_price - first_price:+,.2f} ₱",
                     "delta_tone": period_delta_tone,
-                    "foot": f"From {first_price:,.2f} in {first_month_str}",
+                    "foot": f"From {format_php(first_price)} in {first_month_str}",
                 },
                 {
                     "label": "Period Average",
-                    "value": f"{average_price:,.2f}",
-                    "delta": f"{min_price:,.1f}–{max_price:,.1f}",
+                    "value": format_php(average_price),
+                    "delta": f"₱{min_price:,.0f}–₱{max_price:,.0f}",
                     "delta_tone": "neutral",
                     "foot": "Observed min–max range",
                 },
@@ -1071,13 +1367,25 @@ with tab_overview:
                     "value": vol_str,
                     "delta": vol_tag,
                     "delta_tone": vol_tone,
-                    "foot": f"{len(filtered):,} monthly observations",
+                    "foot": spike_foot,
                 },
             ],
             cols=4,
         )
 
-        # Primary Trend Chart (visible immediately above the fold)
+        show_spikes_overlay = True
+        if not compare_commodities and spike_count > 0:
+            sp_col1, sp_col2 = st.columns([3.5, 1.2], vertical_alignment="center")
+            with sp_col1:
+                st.caption(
+                    f"Detected **{spike_count}** abnormal upward price spike(s) for {selected_commodity} "
+                    f"in this window (≥{st.session_state['spike_mom_threshold']:.0f}% MoM or ≥2.0σ above 6M average)."
+                )
+            with sp_col2:
+                show_spikes_overlay = st.toggle(
+                    "Highlight spikes", value=True, key="toggle_spike_markers"
+                )
+
         trend_fig = _build_trend_chart(
             prices_df=prices,
             selected_commodity=selected_commodity,
@@ -1085,18 +1393,84 @@ with tab_overview:
             end_date=end_date,
             compare_commodities=compare_commodities,
             indexed_mode=indexed_comparison,
+            commodity_spikes=commodity_window_spikes,
+            show_spikes=show_spikes_overlay,
         )
         st.plotly_chart(trend_fig, width="stretch", theme=None, config=PLOTLY_CONFIG)
 
-        st.caption(
-            "Values reflect national retail prices as published by the Philippine Statistics Authority (PSA). "
-            "Refer to source metadata for applicable retail units."
-        )
+        # Seasonality & Year-over-Year Patterns
+        seas_pivot, seas_monthly = compute_seasonality(prices, selected_commodity)
+        if not seas_pivot.empty and len(seas_pivot) >= 2:
+            seas_head_col, seas_ctrl_col = st.columns([2.6, 1.4], vertical_alignment="bottom")
+            with seas_head_col:
+                render_section_header(
+                    title="Seasonality & Year-over-Year Patterns",
+                    subtitle="Identify recurring harvest dips and peak-season price surges across calendar months.",
+                )
+            with seas_ctrl_col:
+                seas_view = st.radio(
+                    "Seasonality View",
+                    options=["Month × Year Heatmap", "Year-over-Year Overlay"],
+                    horizontal=True,
+                    label_visibility="collapsed",
+                    key="seasonality_view_radio",
+                )
+
+            valid_m = seas_monthly.dropna(subset=["mean"])
+            if not valid_m.empty:
+                high_m = valid_m.loc[valid_m["mean"].idxmax()]
+                low_m = valid_m.loc[valid_m["mean"].idxmin()]
+                spread_pct = (
+                    ((float(high_m["mean"]) - float(low_m["mean"])) / float(low_m["mean"])) * 100.0
+                    if float(low_m["mean"]) > 0
+                    else 0.0
+                )
+                render_kpi_row(
+                    [
+                        {
+                            "label": "Historically Priciest Month",
+                            "value": str(high_m["Month"]),
+                            "delta": f"{float(high_m['Vs Avg (%)']):+.1f}% vs avg",
+                            "delta_tone": "up",
+                            "foot": f"Avg {format_php(high_m['mean'])} across all years",
+                        },
+                        {
+                            "label": "Historically Lowest Month",
+                            "value": str(low_m["Month"]),
+                            "delta": f"{float(low_m['Vs Avg (%)']):+.1f}% vs avg",
+                            "delta_tone": "down",
+                            "foot": f"Avg {format_php(low_m['mean'])} across all years",
+                        },
+                        {
+                            "label": "Typical Seasonal Swing",
+                            "value": f"+{spread_pct:.1f}%",
+                            "delta": f"{low_m['Month']} → {high_m['Month']}",
+                            "delta_tone": "ochre" if spread_pct >= 12 else "neutral",
+                            "foot": "Peak-to-trough average monthly gap",
+                        },
+                    ],
+                    cols=3,
+                )
+
+            if seas_view == "Month × Year Heatmap":
+                st.plotly_chart(
+                    _build_seasonality_heatmap(seas_pivot, selected_commodity),
+                    width="stretch",
+                    theme=None,
+                    config=PLOTLY_CONFIG,
+                )
+            else:
+                st.plotly_chart(
+                    _build_yoy_overlay_chart(seas_pivot, selected_commodity),
+                    width="stretch",
+                    theme=None,
+                    config=PLOTLY_CONFIG,
+                )
 
         # Priority Assessment & Decision Support Advisory
         render_section_header(
             title="Priority Assessment & Advisory",
-            subtitle="Weighted evaluation of long-term appreciation, recent 3-month momentum, and historical volatility.",
+            subtitle=f"Weighted evaluation ({priority_window_desc}) combining long-term appreciation, 3-month momentum, and volatility.",
         )
 
         if not selected_priority.empty:
@@ -1106,6 +1480,24 @@ with tab_overview:
             variability_score = float(priority_row.get("Variability Score", 0.0))
 
             advisory_items: list[tuple[str, str, str]] = []
+
+            # Add early-warning spike alert if commodity spiked in the last 12 months
+            comm_recent_spikes = (
+                recent_spikes_df[recent_spikes_df["Commodity"] == selected_commodity]
+                if not recent_spikes_df.empty
+                else pd.DataFrame()
+            )
+            if not comm_recent_spikes.empty:
+                latest_sp = comm_recent_spikes.iloc[0]
+                advisory_items.append(
+                    (
+                        f"Recent Spike Alert · {latest_sp['Period'].strftime('%b %Y')}",
+                        f"Flagged abnormal price jump to {format_php(latest_sp['Retail Price'])} "
+                        f"({latest_sp['Trigger Reason']}). Cross-check regional supply or weather disruptions.",
+                        "high",
+                    )
+                )
+
             if overall_score >= 50:
                 advisory_items.append(
                     (
@@ -1126,7 +1518,7 @@ with tab_overview:
                 advisory_items.append(
                     (
                         "Volatility Watch",
-                        "Pay attention to recurring historical price swings and cross-check seasonal supply observations.",
+                        "Pay attention to recurring historical price swings and compare against seasonal harvest cycles.",
                         "ochre",
                     )
                 )
@@ -1149,6 +1541,8 @@ with tab_overview:
                     overall_score=overall_score,
                     recent_score=recent_score,
                     variability_score=variability_score,
+                    weights_pct=weights_pct,
+                    window_desc=priority_window_desc,
                 )
             with advice_col:
                 render_recommendations_card(advisory_items)
@@ -1162,153 +1556,210 @@ with tab_overview:
 
 with tab_forecast:
     render_section_header(
-        title=f"3-Month Moving Average Forecast — {selected_commodity}",
+        title=f"Multi-Model Forecast & Backtesting — {selected_commodity}",
         subtitle=(
-            "Projects next month's retail price from the latest three consecutive monthly observations "
-            "and evaluates historical accuracy via one-month-ahead backtesting."
+            "Compare 3-Month Simple Moving Average against Exponential Smoothing (EWMA) and "
+            "12-Month Seasonal Naive benchmarks with historical ±MAE accuracy bands."
         ),
         tight=True,
     )
 
-    commodity_history = prices[prices["Commodity"] == selected_commodity].copy()
-    if commodity_history.empty:
-        st.warning("No historical records available for this commodity.")
+    suite = compute_forecast_suite(prices, selected_commodity)
+
+    if suite is None:
+        st.warning(
+            "A forecast cannot be generated because the selected commodity does not have "
+            "three consecutive monthly price observations at the end of its available history."
+        )
     else:
-        commodity_history["Month"] = commodity_history["Period"].dt.to_period("M")
-        monthly_prices = commodity_history.groupby("Month")["Retail Price"].mean()
+        available_views = ["Compare 3M SMA vs EWMA"] + list(suite.models.keys())
+        fc_col1, fc_col2 = st.columns([2.8, 1.2], vertical_alignment="center")
+        with fc_col1:
+            forecast_view = st.radio(
+                "Forecast Model View",
+                options=available_views,
+                horizontal=True,
+                index=0,
+                label_visibility="collapsed",
+                key="forecast_model_view",
+            )
+        with fc_col2:
+            show_mae_band = st.toggle(
+                "Show ±MAE Error Band",
+                value=True,
+                key="toggle_mae_band",
+            )
 
-        all_months = pd.period_range(
-            start=monthly_prices.index.min(),
-            end=monthly_prices.index.max(),
-            freq="M",
+        active_model_key = (
+            suite.best_model_key
+            if forecast_view == "Compare 3M SMA vs EWMA" and suite.best_model_key in ("3M SMA", "EWMA")
+            else (forecast_view if forecast_view in suite.models else "3M SMA")
         )
-        monthly_prices = monthly_prices.reindex(all_months)
+        active_m = suite.models[active_model_key]
+        best_m = suite.models[suite.best_model_key]
 
-        backtest_forecast = (
-            monthly_prices.rolling(window=3, min_periods=3).mean().shift(1)
-        )
+        est_val = active_m["next_forecast"]
+        est_diff = active_m["diff_vs_latest_pct"]
+        est_tone = "up" if est_diff > 0.2 else ("down" if est_diff < -0.2 else "neutral")
+        mae_val = active_m["mae"]
+        mape_val = active_m["mape"]
 
-        evaluation = pd.DataFrame(
-            {
-                "Actual Price": monthly_prices,
-                "Forecast Price": backtest_forecast,
-            }
-        ).dropna()
-
-        last_three_months = monthly_prices.tail(3)
-
-        if len(last_three_months) == 3 and last_three_months.notna().all():
-            next_month_forecast = float(last_three_months.mean())
-            forecast_month = monthly_prices.index[-1] + 1
-            latest_actual = float(monthly_prices.iloc[-1])
-
-            est_diff_pct = (
-                ((next_month_forecast - latest_actual) / latest_actual) * 100
-                if latest_actual != 0
-                else 0.0
-            )
-            est_tone = "up" if est_diff_pct > 0.2 else ("down" if est_diff_pct < -0.2 else "neutral")
-
-            mae = (
-                float((evaluation["Actual Price"] - evaluation["Forecast Price"]).abs().mean())
-                if not evaluation.empty
-                else None
-            )
-            mape = (
-                float(
-                    (
-                        (evaluation["Actual Price"] - evaluation["Forecast Price"]).abs()
-                        / evaluation["Actual Price"].abs()
-                    ).mean()
-                    * 100
-                )
-                if not evaluation.empty
-                else None
-            )
-
-            if mape is None:
-                acc_badge, acc_tone = None, "neutral"
-            elif mape <= 5.0:
-                acc_badge, acc_tone = "Tight fit", "down"
-            elif mape <= 12.0:
-                acc_badge, acc_tone = "Moderate error", "ochre"
-            else:
-                acc_badge, acc_tone = "High variance", "up"
-
-            render_kpi_row(
-                [
-                    {
-                        "label": f"Estimate · {forecast_month.strftime('%b %Y')}",
-                        "value": f"{next_month_forecast:,.2f}",
-                        "delta": f"{est_diff_pct:+.2f}% vs latest",
-                        "delta_tone": est_tone,
-                        "foot": f"Latest actual: {latest_actual:,.2f}",
-                    },
-                    {
-                        "label": "Backtesting MAE",
-                        "value": f"{mae:,.2f}" if mae is not None else "N/A",
-                        "delta": "Avg abs error",
-                        "delta_tone": "neutral",
-                        "foot": "Mean absolute deviation",
-                    },
-                    {
-                        "label": "Backtesting MAPE",
-                        "value": f"{mape:.2f}%" if mape is not None else "N/A",
-                        "delta": acc_badge,
-                        "delta_tone": acc_tone,
-                        "foot": "Lower values indicate tighter fit",
-                    },
-                    {
-                        "label": "Evaluated Periods",
-                        "value": f"{len(evaluation):,}",
-                        "delta": "1-month ahead",
-                        "delta_tone": "neutral",
-                        "foot": "Historical backtest checkpoints",
-                    },
-                ],
-                cols=4,
-            )
-
-            forecast_fig = _build_forecast_chart(
-                monthly_prices=monthly_prices,
-                backtest_forecast=backtest_forecast,
-                forecast_month=forecast_month,
-                next_month_forecast=next_month_forecast,
-            )
-            st.plotly_chart(forecast_fig, width="stretch", theme=None, config=PLOTLY_CONFIG)
-
-            if not evaluation.empty:
-                residuals_fig = _build_residuals_chart(evaluation)
-                st.plotly_chart(residuals_fig, width="stretch", theme=None, config=PLOTLY_CONFIG)
-
-            render_callout(
-                "Forecasting Method & Interpretation",
-                "Uses a simple three-month moving average over the full continuous monthly series. "
-                "Dotted amber points show historical one-month-ahead backtests; the rose diamond marks the "
-                "projected next-month estimate. Forecasts are analytical estimates, not official PSA observations.",
-                tone="blue",
-            )
+        if mape_val <= 5.0:
+            acc_badge, acc_tone = "Tight fit", "down"
+        elif mape_val <= 12.0:
+            acc_badge, acc_tone = "Moderate error", "ochre"
         else:
-            st.warning(
-                "A forecast cannot be generated because the selected commodity does not have "
-                "three consecutive monthly price observations at the end of its available history."
-            )
+            acc_badge, acc_tone = "High variance", "up"
+
+        render_kpi_row(
+            [
+                {
+                    "label": f"{active_model_key} Est. · {suite.forecast_month.strftime('%b %Y')}",
+                    "value": format_php(est_val),
+                    "delta": f"{est_diff:+.2f}% vs latest",
+                    "delta_tone": est_tone,
+                    "foot": f"±MAE range: {format_php(max(0.0, est_val - mae_val))} – {format_php(est_val + mae_val)}",
+                },
+                {
+                    "label": f"Backtesting MAE ({active_model_key})",
+                    "value": format_php(mae_val),
+                    "delta": f"RMSE {format_php(active_m['rmse'])}",
+                    "delta_tone": "neutral",
+                    "foot": f"Across {active_m['n_eval']:,} monthly evaluations",
+                },
+                {
+                    "label": f"Backtesting MAPE ({active_model_key})",
+                    "value": f"{mape_val:.2f}%",
+                    "delta": acc_badge,
+                    "delta_tone": acc_tone,
+                    "foot": "Lower values reflect stronger accuracy",
+                },
+                {
+                    "label": "Best Historical Model",
+                    "value": best_m["key"],
+                    "delta": f"{best_m['mape']:.2f}% MAPE",
+                    "delta_tone": "down",
+                    "foot": f"Next mo: {format_php(best_m['next_forecast'])}",
+                },
+            ],
+            cols=4,
+        )
+
+        forecast_fig = _build_forecast_suite_chart(
+            suite=suite,
+            commodity=selected_commodity,
+            view_mode=forecast_view,
+            show_band=show_mae_band,
+        )
+        st.plotly_chart(forecast_fig, width="stretch", theme=None, config=PLOTLY_CONFIG)
+
+        # Model Comparison Table
+        render_section_header(
+            title="Model Accuracy Comparison",
+            subtitle="One-month-ahead historical backtest errors across all evaluated statistical models.",
+        )
+        comp_display = suite.comparison_df.drop(columns=["Key"]).copy()
+        est_col_name = f"Est. ({suite.forecast_month.strftime('%b %Y')})"
+        st.dataframe(
+            comp_display,
+            width="stretch",
+            hide_index=True,
+            column_config={
+                est_col_name: st.column_config.NumberColumn(est_col_name, format="₱%.2f"),
+                "vs Latest (%)": st.column_config.NumberColumn("vs Latest", format="%+.2f%%"),
+                "MAE (₱)": st.column_config.NumberColumn("MAE", format="₱%.2f"),
+                "MAPE (%)": st.column_config.NumberColumn("MAPE", format="%.2f%%"),
+                "RMSE (₱)": st.column_config.NumberColumn("RMSE", format="₱%.2f"),
+            },
+        )
+
+        residuals_fig = _build_residuals_chart(active_m["evaluation"], active_m["label"])
+        st.plotly_chart(residuals_fig, width="stretch", theme=None, config=PLOTLY_CONFIG)
+
+        render_callout(
+            "Forecasting Method & Interpretation",
+            "Compares the baseline 3-Month Simple Moving Average (equal weight on the latest 3 months) against "
+            "Exponential Smoothing (EWMA, span=3, reacting faster to recent turning points) and a 12-Month Seasonal "
+            "Naive benchmark. The shaded ribbon spans ±1 historical MAE. Forecasts are analytical estimates, not official PSA observations.",
+            tone="blue",
+        )
 
 
 # =========================================
-# TAB 3: MARKET RANKINGS & DATA
+# TAB 3: MARKET RANKINGS & MACRO VIEW
 # =========================================
 
 with tab_rankings:
-    render_market_pulse(_build_market_pulse_cards(priorities, indicators, prices))
+    render_market_pulse(
+        _build_market_pulse_cards(priorities, prices, len(recent_spikes_df))
+    )
 
+    # Household Food Basket Index
+    if not basket_df.empty and basket_meta:
+        bk_head_col, bk_mode_col = st.columns([2.6, 1.4], vertical_alignment="bottom")
+        with bk_head_col:
+            render_section_header(
+                title="Household Food Basket Index",
+                subtitle=(
+                    f"Aggregate cost of buying 1 unit (1 kg) of all {basket_meta['commodity_count']} "
+                    f"monitored staples across common complete months ({basket_meta['start_period']} – {basket_meta['end_period']})."
+                ),
+                tight=True,
+            )
+        with bk_mode_col:
+            basket_mode = st.radio(
+                "Basket View",
+                options=["Total Basket Cost (₱)", "Indexed (Base = 100)"],
+                horizontal=True,
+                label_visibility="collapsed",
+                key="basket_view_radio",
+            )
+
+        yoy_val = basket_meta.get("latest_yoy_pct")
+        render_kpi_row(
+            [
+                {
+                    "label": f"Latest Basket Cost ({basket_meta['end_period']})",
+                    "value": format_php(basket_meta["latest_cost"]),
+                    "delta": f"{basket_meta['cost_diff']:+,.2f} ₱",
+                    "delta_tone": "up" if basket_meta["cost_diff"] > 0 else "down",
+                    "foot": f"From {format_php(basket_meta['start_cost'])} in {basket_meta['start_period']}",
+                },
+                {
+                    "label": "Cumulative Basket Inflation",
+                    "value": f"{basket_meta['total_change_pct']:+.2f}%",
+                    "delta": f"{basket_meta['commodity_count']} staples",
+                    "delta_tone": "up" if basket_meta["total_change_pct"] > 0 else "down",
+                    "foot": "Equal-unit composite price change",
+                },
+                {
+                    "label": "Latest Year-over-Year Change",
+                    "value": f"{yoy_val:+.2f}%" if yoy_val is not None else "N/A",
+                    "delta": "12-month pace",
+                    "delta_tone": (
+                        "up" if (yoy_val is not None and yoy_val > 3.0)
+                        else ("down" if (yoy_val is not None and yoy_val < 0) else "neutral")
+                    ),
+                    "foot": f"Compared to same month prior year",
+                },
+            ],
+            cols=3,
+        )
+
+        st.plotly_chart(
+            _build_basket_chart(basket_df, basket_mode),
+            width="stretch",
+            theme=None,
+            config=PLOTLY_CONFIG,
+        )
+
+    # All-Commodities Monitoring Priority Ranking
     render_section_header(
         title="All Commodities: Monitoring Priority Ranking",
         subtitle=(
-            "Compare relative monitoring urgency across the PSA basket. "
+            f"Relative urgency across the PSA basket ({priority_window_desc}). "
             f"Currently selected: {selected_commodity}."
         ),
-        tight=True,
     )
 
     if not priorities.empty:
@@ -1325,12 +1776,17 @@ with tab_rankings:
         standings["Monitoring Tier"] = standings["Monitoring Priority Score"].apply(
             lambda s: priority_tier(float(s))[0]
         )
+        if "Rank Shift" in standings.columns:
+            standings["vs Baseline"] = standings["Rank Shift"].apply(
+                lambda d: f"↑{d}" if d > 0 else (f"↓{abs(d)}" if d < 0 else "—")
+            )
 
         preferred_cols = [
             "Priority Rank",
             "Commodity",
             "Monitoring Tier",
             "Monitoring Priority Score",
+            *(["vs Baseline"] if is_custom_scenario and "vs Baseline" in standings.columns else []),
             "Overall Price Change (%)",
             "Recent 3-Month Change (%)",
             "Price Variability CV (%)",
@@ -1363,9 +1819,68 @@ with tab_rankings:
     else:
         st.info("No priority rankings available for the current dataset.")
 
+    # Early-Warning Price Spike Alerts Feed
     render_section_header(
-        title=f"Filtered Price Records — {selected_commodity}",
-        subtitle="Monthly retail observations matching your sidebar commodity and date selection.",
+        title="Automated Price Spike Alerts",
+        subtitle="Flags unusual monthly price surges across all commodities (≥MoM threshold or ≥2.0σ above prior 6-month average).",
+    )
+
+    alert_ctrl1, alert_ctrl2 = st.columns([1.8, 1.4], vertical_alignment="center")
+    with alert_ctrl1:
+        st.slider(
+            "MoM Spike Alert Threshold (%)",
+            min_value=5.0,
+            max_value=40.0,
+            step=1.0,
+            key="spike_mom_threshold",
+        )
+    with alert_ctrl2:
+        alert_scope = st.radio(
+            "Alert Horizon",
+            options=["Latest 12 Months", "Full History"],
+            horizontal=True,
+            key="alert_horizon_radio",
+        )
+
+    if not anomalies_all.empty:
+        alert_pool = (
+            recent_spikes_df
+            if alert_scope == "Latest 12 Months"
+            else anomalies_all[anomalies_all["Is Spike"]].sort_values("Period", ascending=False)
+        )
+        if alert_pool.empty:
+            st.success(
+                f"No abnormal price spikes detected in {alert_scope.lower()} at the "
+                f"≥{st.session_state['spike_mom_threshold']:.0f}% MoM / ≥2.0σ threshold."
+            )
+        else:
+            alert_display = alert_pool[
+                [
+                    "Period",
+                    "Commodity",
+                    "Retail Price",
+                    "MoM Change (%)",
+                    "Z-Score",
+                    "Severity",
+                    "Trigger Reason",
+                ]
+            ].copy()
+            alert_display["Period"] = alert_display["Period"].dt.strftime("%b %Y")
+            st.dataframe(
+                alert_display,
+                width="stretch",
+                hide_index=True,
+                column_config={
+                    "Retail Price": st.column_config.NumberColumn("Price", format="₱%.2f"),
+                    "MoM Change (%)": st.column_config.NumberColumn("MoM Change", format="%+.1f%%"),
+                    "Z-Score": st.column_config.NumberColumn("Z-Score", format="%.2fσ"),
+                },
+            )
+
+    # Filtered Price Records & Export Reports
+    render_section_header(
+        title=f"Filtered Price Records & Reports — {selected_commodity}",
+        subtitle="Inspect national monthly observations or export CSV datasets and an Executive Summary Brief.",
     )
 
     if valid_date_selection and not filtered.empty:
@@ -1379,32 +1894,52 @@ with tab_rankings:
             width="stretch",
             hide_index=True,
             column_config={
-                "Retail Price": st.column_config.NumberColumn("Retail Price", format="%.2f"),
+                "Retail Price": st.column_config.NumberColumn(
+                    f"Retail Price ({get_unit_label(selected_commodity)})", format="₱%.2f"
+                ),
             },
         )
 
-        dl_col1, dl_col2 = st.columns(2)
+        brief_md = build_executive_brief_markdown(
+            priorities_df=priorities,
+            prices_df=prices,
+            anomalies_df=anomalies_all,
+            basket_meta=basket_meta,
+            weights=active_weights_raw,
+            window_desc=priority_window_desc,
+            preview_active=preview_active,
+        )
+
+        dl_col1, dl_col2, dl_col3 = st.columns(3)
         with dl_col1:
-            price_csv = filtered.to_csv(index=False).encode("utf-8")
             st.download_button(
-                label="Download Filtered Price Records (CSV)",
-                data=price_csv,
+                label="Download Filtered Records (CSV)",
+                data=filtered.to_csv(index=False).encode("utf-8"),
                 file_name=f"{selected_commodity}_price_records.csv",
                 mime="text/csv",
                 width="stretch",
             )
         with dl_col2:
-            priority_csv = priorities.to_csv(index=False).encode("utf-8")
             st.download_button(
                 label="Download Priority Rankings (CSV)",
-                data=priority_csv,
+                data=priorities.to_csv(index=False).encode("utf-8"),
                 file_name="commodity_priority_rankings.csv",
                 mime="text/csv",
+                width="stretch",
+            )
+        with dl_col3:
+            st.download_button(
+                label="Download Executive Brief (Markdown)",
+                data=brief_md.encode("utf-8"),
+                file_name="ph_food_price_executive_brief.md",
+                mime="text/markdown",
+                type="primary",
                 width="stretch",
             )
     else:
         st.info("Adjust your sidebar date selection to view and download filtered price records.")
 
+    # Methodology & About
     render_section_header(title="Methodology & Documentation")
 
     doc_col1, doc_col2 = st.columns(2, gap="medium")
@@ -1412,26 +1947,23 @@ with tab_rankings:
         with st.expander("Methodology and Data Limitations", expanded=False):
             st.markdown(
                 """
-                **Data source:** Philippine Statistics Authority (PSA) retail price datasets used in this project.
+                **Data source:** Philippine Statistics Authority (PSA) national retail price datasets (`₱/kg` for baseline agricultural commodities).
 
-                **Coverage:** Selected food commodities, January 2020 to November 2026 (or updated range if CSV data is imported), subject to data availability.
-
-                **Comparison period for priority indicators:** Common comparison period across monitored commodities (January 2020 to October 2026 for the baseline commodities).
-
-                **Priority formula:**
+                **Priority formula (default weights, customizable via What-If sliders):**
                 - Overall price increase: **40%**
                 - Recent three-month price increase: **30%**
                 - Price variability (CV): **30%**
 
-                Negative price changes are assigned zero increase scores before normalization. The scores are relative to the selected commodities and are not official government classifications.
+                Negative price changes are clipped at zero before min–max normalization (0–100). You can switch between the common **Baseline Window** and your **Selected Period** in the sidebar.
+
+                **Spike / Anomaly Detection:** Flags months with a month-over-month jump at or above the configured threshold (default 15%), or a price ≥ 2.0 standard deviations above its prior 6-month rolling average (with ≥ 5% MoM increase).
+
+                **Forecasting Models:** Compares 3-Month Simple Moving Average (`3M SMA`), Exponential Smoothing (`EWMA`, span=3), and 12-Month Seasonal Naive (`Seasonal 12M`) using 1-month-ahead backtesting (MAE, MAPE, RMSE) with shaded `± MAE` ribbons.
 
                 **Limitations:**
-                - Data represent national-level observations, not individual cities or municipalities.
+                - Data represent national-level PSA averages, not city- or regional-level market prices.
                 - Bangus has no November 2026 observation in the baseline dataset.
-                - The priority score supports monitoring decisions and does not establish the causes of price changes.
-                - One-month-ahead forecasts use a simple three-month moving average and are estimates, not actual future market prices.
-                - Forecast accuracy is evaluated using historical backtesting with MAE and MAPE.
-                - Interpret prices using the original PSA unit and methodology.
+                - Priority scores, spike alerts, and statistical forecasts support human decision-making and are not official government classifications.
                 """
             )
 
@@ -1441,20 +1973,15 @@ with tab_rankings:
                 """
                 **Project Overview**
 
-                The Philippine Food Commodity Price Monitoring DSS is an academic prototype designed to analyze historical retail prices of selected food commodities in the Philippines.
+                The Philippine Food Commodity Price Monitoring DSS is an academic decision-support application designed to monitor national retail food prices, detect abnormal spikes, compare seasonal patterns, evaluate short-term forecasts, and reconcile external PSA CSV datasets.
 
-                **Dataset Coverage**
-                - Selected food commodities (baseline PSA commodities, expandable via CSV import)
-                - Monthly national-level retail price observations
-                - Publicly available PSA data
-
-                **Decision Support Purpose**
-
-                Identifies commodities that may require closer monitoring based on long-term appreciation (40%), recent three-month movement (30%), and historical price variability (30%).
-
-                **Responsible Use**
-
-                The monitoring priority score is a project-defined analytical measure, not an official government classification. All forecasts and recommendations support human decision-making and do not automatically determine government policy actions.
+                **Key Capabilities**
+                - Live What-If priority weight simulation & window switching
+                - Automated price spike early-warning detection
+                - Calendar seasonality heatmaps & year-over-year overlays
+                - Equal-unit Household Food Basket inflation tracking
+                - Multi-model 1-month-ahead forecast comparison with `± MAE` bands
+                - Auto-detecting PSA wide & clean long CSV importer with audit reconciliation and Executive Brief export
                 """
             )
 
@@ -1503,7 +2030,7 @@ with tab_import:
         )
     with tol_col:
         price_tolerance = st.number_input(
-            "Exact Match Tolerance",
+            "Exact Match Tolerance (₱)",
             min_value=0.0,
             max_value=10.0,
             value=0.01,
@@ -1652,13 +2179,13 @@ with tab_import:
                             else None
                         ),
                         "delta_tone": "down",
-                        "foot": f"Within ±{price_tolerance:.2f} tolerance",
+                        "foot": f"Within ±₱{price_tolerance:.2f} tolerance",
                     },
                     {
                         "label": "Price Differences",
                         "value": f"{match_summary.price_differences:,}",
                         "delta": (
-                            f"Max diff {match_summary.max_abs_diff:,.2f}"
+                            f"Max diff ₱{match_summary.max_abs_diff:,.2f}"
                             if match_summary.max_abs_diff is not None
                             else "No discrepancies"
                         ),
@@ -1722,6 +2249,7 @@ with tab_import:
                         name="Existing Dataset",
                         line=dict(color=PALETTE["blue"], width=2.4),
                         marker=dict(size=5, color=PALETTE["blue"]),
+                        hovertemplate="<b>Existing (%{x|%b %Y})</b>: ₱%{y:,.2f}<extra></extra>",
                     )
                 )
                 compare_fig.add_trace(
@@ -1732,6 +2260,7 @@ with tab_import:
                         name="Uploaded CSV",
                         line=dict(color=PALETTE["rose"], width=2.2, dash="dash"),
                         marker=dict(symbol="diamond", size=6, color=PALETTE["rose"]),
+                        hovertemplate="<b>Uploaded (%{x|%b %Y})</b>: ₱%{y:,.2f}<extra></extra>",
                     )
                 )
 
@@ -1739,13 +2268,14 @@ with tab_import:
                     compare_fig,
                     title=f"Existing vs. Uploaded Price Comparison — {chart_commodity}",
                     xaxis_title="Month",
-                    yaxis_title="Retail Price",
+                    yaxis_title="Retail Price (₱)",
                     height=370,
                     show_legend=True,
-                    margin=dict(l=76, r=30, t=94, b=62),
+                    margin=dict(l=78, r=30, t=94, b=62),
                     legend_x=0.0,
                     legend_xanchor="left",
                 )
+                compare_fig.update_yaxes(tickprefix="₱")
                 st.plotly_chart(compare_fig, width="stretch", theme=None, config=PLOTLY_CONFIG)
 
             render_step_header(
