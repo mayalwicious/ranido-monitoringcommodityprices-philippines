@@ -12,30 +12,30 @@ import streamlit as st
 FONT_FAMILY = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
 
 PALETTE = {
-    "canvas": "#070B14",
-    "surface": "#0F172A",
-    "subtle": "#1E293B",
-    "ink_primary": "#F8FAFC",
-    "ink_secondary": "#CBD5E1",
-    "ink_muted": "#94A3B8",
-    "grid": "rgba(148, 163, 184, 0.13)",
-    "axis_line": "rgba(148, 163, 184, 0.28)",
-    "blue": "#38BDF8",
-    "blue_soft": "rgba(56, 189, 248, 0.15)",
-    "blue_fill": "rgba(56, 189, 248, 0.13)",
-    "emerald": "#34D399",
-    "emerald_fill": "rgba(52, 211, 153, 0.12)",
+    "canvas": "#040A07",
+    "surface": "#07140E",
+    "subtle": "#0F241A",
+    "ink_primary": "#F4FAF6",
+    "ink_secondary": "#CBE0D3",
+    "ink_muted": "#8AA896",
+    "grid": "rgba(134, 239, 172, 0.11)",
+    "axis_line": "rgba(134, 239, 172, 0.25)",
+    "blue": "#34D399",
+    "blue_soft": "rgba(34, 197, 94, 0.15)",
+    "blue_fill": "rgba(34, 197, 94, 0.14)",
+    "emerald": "#4ADE80",
+    "emerald_fill": "rgba(74, 222, 128, 0.12)",
     "amber": "#FBBF24",
     "amber_fill": "rgba(251, 191, 36, 0.12)",
     "rose": "#FB7185",
     "rose_fill": "rgba(251, 113, 133, 0.12)",
-    "slate": "#94A3B8",
-    "indigo": "#2DD4BF",
+    "slate": "#8AA896",
+    "indigo": "#38BDF8",
     "teal": "#2DD4BF",
 }
 
 COMPARISON_SERIES_COLORS = [
-    PALETTE["emerald"],
+    "#38BDF8",
     PALETTE["amber"],
     PALETTE["rose"],
     PALETTE["teal"],
@@ -47,23 +47,11 @@ def _esc(value: object) -> str:
 
 
 def inject_styles() -> None:
-    """Inject the Dark Mode CSS with unified Inter typography and moving smoke backdrop."""
+    """Inject the Dark Mode CSS with unified Inter typography and animated smoke background."""
     css_path = Path(__file__).resolve().parent / "styles.css"
     if css_path.exists():
         css_text = css_path.read_text(encoding="utf-8")
         st.markdown(f"<style>{css_text}</style>", unsafe_allow_html=True)
-
-    smoke_markup = (
-        '<div class="smoke-backdrop" aria-hidden="true">'
-        '<div class="smoke-layer smoke-wisp-a"></div>'
-        '<div class="smoke-layer smoke-wisp-b"></div>'
-        '<div class="smoke-plume smoke-plume-1"></div>'
-        '<div class="smoke-plume smoke-plume-2"></div>'
-        '<div class="smoke-plume smoke-plume-3"></div>'
-        '<div class="smoke-plume smoke-plume-4"></div>'
-        '</div>'
-    )
-    st.markdown(smoke_markup, unsafe_allow_html=True)
 
 
 def priority_tier(score: float | None) -> tuple[str, str, str]:
@@ -501,8 +489,8 @@ def apply_saas_chart_theme(
         margin=effective_margin,
         hovermode="x unified",
         hoverlabel=dict(
-            bgcolor="#0F172A",
-            bordercolor="rgba(148, 163, 184, 0.35)",
+            bgcolor="#07140E",
+            bordercolor="rgba(134, 239, 172, 0.30)",
             font=dict(
                 family=FONT_FAMILY,
                 size=12,

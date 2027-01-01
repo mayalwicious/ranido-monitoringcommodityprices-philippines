@@ -426,9 +426,9 @@ def _build_trend_chart(
             xanchor="left",
             y=1.03,
             yanchor="bottom",
-            bgcolor="rgba(15, 23, 42, 0.85)",
-            activecolor="rgba(56, 189, 248, 0.25)",
-            bordercolor="rgba(148, 163, 184, 0.30)",
+            bgcolor="rgba(7, 20, 14, 0.88)",
+            activecolor="rgba(34, 197, 94, 0.25)",
+            bordercolor="rgba(134, 239, 172, 0.28)",
             borderwidth=1,
             font=dict(family=FONT_FAMILY, size=11, color=PALETTE["ink_primary"]),
             buttons=[
@@ -456,11 +456,11 @@ def _build_seasonality_heatmap(pivot_df: pd.DataFrame, commodity: str) -> go.Fig
             y=[str(yr) for yr in pivot_df.index],
             text=text_matrix,
             texttemplate="%{text}",
-            textfont=dict(family=FONT_FAMILY, size=10.5, color="#F8FAFC"),
+            textfont=dict(family=FONT_FAMILY, size=10.5, color="#F4FAF6"),
             colorscale=[
-                [0.0, "#0F172A"],
-                [0.32, "#0C4A6E"],
-                [0.62, "#0284C7"],
+                [0.0, "#06140D"],
+                [0.32, "#0B3B24"],
+                [0.62, "#15803D"],
                 [0.82, "#D97706"],
                 [1.0, "#E11D48"],
             ],
@@ -497,14 +497,14 @@ def _build_yoy_overlay_chart(pivot_df: pd.DataFrame, commodity: str) -> go.Figur
     latest_year = years[-1] if years else None
     prev_year = years[-2] if len(years) >= 2 else None
 
-    muted_palette = ["#475569", "#64748B", "#94A3B8", "#0EA5E9", "#2DD4BF"]
+    muted_palette = ["#3F5A4C", "#527362", "#6E947F", "#2DD4BF", "#38BDF8"]
 
     for idx, yr in enumerate(years):
         row_vals = pivot_df.loc[yr]
         if yr == latest_year:
             color, width, opacity = PALETTE["blue"], 2.8, 1.0
         elif yr == prev_year:
-            color, width, opacity = PALETTE["emerald"], 2.2, 0.9
+            color, width, opacity = "#38BDF8", 2.2, 0.9
         else:
             color = muted_palette[idx % len(muted_palette)]
             width, opacity = 1.5, 0.65
@@ -574,7 +574,7 @@ def _build_forecast_suite_chart(
                 x=band_x + band_x[::-1],
                 y=upper + lower[::-1],
                 fill="toself",
-                fillcolor="rgba(56, 189, 248, 0.13)",
+                fillcolor="rgba(34, 197, 94, 0.13)",
                 line=dict(color="rgba(0,0,0,0)"),
                 name=f"±MAE Band ({primary_key}: ±₱{mae:,.2f})",
                 hoverinfo="skip",

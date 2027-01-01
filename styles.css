@@ -1,26 +1,26 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
 :root {
-    --bg-canvas: #070B14;
-    --bg-surface: rgba(15, 23, 42, 0.78);
-    --bg-surface-solid: #0F172A;
-    --bg-subtle: rgba(30, 41, 59, 0.65);
-    --bg-hover: rgba(30, 41, 59, 0.9);
+    --bg-canvas: #040A07;
+    --bg-surface: rgba(7, 20, 14, 0.78);
+    --bg-surface-solid: #08160F;
+    --bg-subtle: rgba(15, 36, 26, 0.68);
+    --bg-hover: rgba(20, 48, 34, 0.88);
 
-    --ink-primary: #F8FAFC;
-    --ink-secondary: #CBD5E1;
-    --ink-muted: #94A3B8;
-    --ink-faint: #64748B;
+    --ink-primary: #F4FAF6;
+    --ink-secondary: #CBE0D3;
+    --ink-muted: #8AA896;
+    --ink-faint: #5D7B6A;
 
-    --accent-sky: #38BDF8;
-    --accent-sky-strong: #0EA5E9;
-    --accent-sky-hover: #0284C7;
-    --accent-sky-soft: rgba(56, 189, 248, 0.14);
-    --accent-sky-border: rgba(56, 189, 248, 0.30);
+    --accent-green: #22C55E;
+    --accent-green-bright: #4ADE80;
+    --accent-green-hover: #16A34A;
+    --accent-green-soft: rgba(34, 197, 94, 0.14);
+    --accent-green-border: rgba(74, 222, 128, 0.30);
 
     --accent-emerald: #34D399;
-    --accent-emerald-soft: rgba(16, 185, 129, 0.14);
-    --accent-emerald-border: rgba(52, 211, 153, 0.30);
+    --accent-emerald-soft: rgba(16, 185, 129, 0.15);
+    --accent-emerald-border: rgba(52, 211, 153, 0.32);
 
     --accent-amber: #FBBF24;
     --accent-amber-soft: rgba(245, 158, 11, 0.14);
@@ -30,16 +30,16 @@
     --accent-rose-soft: rgba(244, 63, 94, 0.14);
     --accent-rose-border: rgba(251, 113, 133, 0.32);
 
-    --border-hairline: rgba(148, 163, 184, 0.16);
-    --border-strong: rgba(148, 163, 184, 0.30);
+    --border-hairline: rgba(134, 239, 172, 0.14);
+    --border-strong: rgba(134, 239, 172, 0.28);
 
     --radius-sm: 8px;
     --radius-md: 12px;
     --radius-lg: 14px;
 
-    --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
-    --shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.04);
-    --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.34);
+    --shadow-sm: 0 4px 18px rgba(0, 0, 0, 0.40), inset 0 1px 0 rgba(187, 247, 208, 0.05);
+    --shadow-md: 0 10px 30px rgba(0, 0, 0, 0.50), inset 0 1px 0 rgba(187, 247, 208, 0.07);
 
     --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
@@ -71,222 +71,94 @@ h1, h2, h3, h4, h5, h6, p, label {
 }
 
 /* -------------------------------------------
-   ANIMATED MOVING SMOKE BACKGROUND
-   Multi-layer wispy fractal smoke + billowing plumes
+   ANIMATED CURLING EMERALD GREEN SMOKE
+   Attached to html + body::before / ::after at z-index -1
+   Zero overrides on .stApp/stMain position or overflow,
+   guaranteeing rock-solid scrolling with zero overlay bugs
 ------------------------------------------- */
-@keyframes smokeDriftA {
+@keyframes greenSmokeDriftA {
     0% {
-        transform: translate3d(-8%, 4%, 0) scale(1.12) rotate(0deg);
-        opacity: 0.48;
+        transform: translate3d(-4%, 5%, 0) scale(1.06) rotate(-1.5deg);
+        opacity: 0.78;
     }
     50% {
-        transform: translate3d(6%, -7%, 0) scale(1.24) rotate(4deg);
-        opacity: 0.68;
+        transform: translate3d(5%, -4%, 0) scale(1.14) rotate(2deg);
+        opacity: 0.96;
     }
     100% {
-        transform: translate3d(-8%, 4%, 0) scale(1.12) rotate(0deg);
-        opacity: 0.48;
+        transform: translate3d(-4%, 5%, 0) scale(1.06) rotate(-1.5deg);
+        opacity: 0.78;
     }
 }
 
-@keyframes smokeDriftB {
+@keyframes greenSmokeDriftB {
     0% {
-        transform: translate3d(7%, -5%, 0) scale(1.18) rotate(-3deg);
-        opacity: 0.36;
-    }
-    50% {
-        transform: translate3d(-7%, 6%, 0) scale(1.06) rotate(3deg);
+        transform: translate3d(5%, -4%, 0) scale(1.10) rotate(2deg);
         opacity: 0.58;
     }
-    100% {
-        transform: translate3d(7%, -5%, 0) scale(1.18) rotate(-3deg);
-        opacity: 0.36;
-    }
-}
-
-@keyframes smokeRiseOne {
-    0% {
-        transform: translate3d(-12%, 22%, 0) scale(0.95, 1.1) rotate(-10deg);
-        opacity: 0.25;
-    }
-    35% {
-        transform: translate3d(6%, 2%, 0) scale(1.18, 0.96) rotate(4deg);
-        opacity: 0.55;
-    }
-    70% {
-        transform: translate3d(18%, -16%, 0) scale(1.26, 1.08) rotate(12deg);
-        opacity: 0.42;
-    }
-    100% {
-        transform: translate3d(-12%, 22%, 0) scale(0.95, 1.1) rotate(-10deg);
-        opacity: 0.25;
-    }
-}
-
-@keyframes smokeRiseTwo {
-    0% {
-        transform: translate3d(16%, 18%, 0) scale(1.05, 0.92) rotate(8deg);
-        opacity: 0.28;
-    }
-    45% {
-        transform: translate3d(-6%, -6%, 0) scale(1.22, 1.12) rotate(-6deg);
-        opacity: 0.54;
-    }
-    80% {
-        transform: translate3d(-18%, -20%, 0) scale(1.08, 1.18) rotate(-14deg);
-        opacity: 0.34;
-    }
-    100% {
-        transform: translate3d(16%, 18%, 0) scale(1.05, 0.92) rotate(8deg);
-        opacity: 0.28;
-    }
-}
-
-@keyframes smokeSwirlThree {
-    0% {
-        transform: translate3d(-15%, -10%, 0) scale(1.0) rotate(0deg);
-        opacity: 0.22;
-    }
     50% {
-        transform: translate3d(14%, 10%, 0) scale(1.25) rotate(10deg);
-        opacity: 0.48;
+        transform: translate3d(-5%, 5%, 0) scale(1.02) rotate(-2deg);
+        opacity: 0.84;
     }
     100% {
-        transform: translate3d(-15%, -10%, 0) scale(1.0) rotate(0deg);
-        opacity: 0.22;
+        transform: translate3d(5%, -4%, 0) scale(1.10) rotate(2deg);
+        opacity: 0.58;
     }
 }
 
-@keyframes smokeSwirlFour {
-    0% {
-        transform: translate3d(10%, -14%, 0) scale(1.12) rotate(-6deg);
-        opacity: 0.24;
-    }
-    50% {
-        transform: translate3d(-12%, 14%, 0) scale(0.96) rotate(8deg);
-        opacity: 0.46;
-    }
-    100% {
-        transform: translate3d(10%, -14%, 0) scale(1.12) rotate(-6deg);
-        opacity: 0.24;
-    }
+html {
+    background-color: #030805 !important;
+    background-image:
+        radial-gradient(ellipse 85% 75% at 18% 82%, rgba(16, 118, 68, 0.28) 0%, rgba(6, 36, 20, 0.14) 48%, transparent 78%),
+        radial-gradient(ellipse 75% 65% at 82% 20%, rgba(20, 128, 74, 0.20) 0%, rgba(5, 28, 16, 0.10) 48%, transparent 78%),
+        linear-gradient(150deg, #020604 0%, #05120B 52%, #020705 100%) !important;
 }
 
-.stApp {
-    background-color: #05070B;
-    background-image: radial-gradient(ellipse at 50% 100%, #0D1422 0%, #060910 58%, #04060A 100%);
+body,
+.stApp,
+[data-testid="stAppViewContainer"],
+[data-testid="stMain"] {
+    background: transparent !important;
     color: var(--ink-primary);
-    position: relative;
-    overflow-x: hidden;
 }
 
-.smoke-backdrop {
+body::before,
+body::after {
+    content: "";
     position: fixed;
-    inset: 0;
-    overflow: hidden;
+    inset: -16%;
     pointer-events: none;
-    z-index: 0;
-}
-
-/* Wispy organic fractal-noise smoke sheets */
-.smoke-layer {
-    position: absolute;
-    inset: -22%;
-    background-repeat: repeat;
-    background-size: 920px 920px;
-    mix-blend-mode: screen;
+    z-index: -1;
     will-change: transform, opacity;
 }
 
-.smoke-wisp-a {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='640'%3E%3Cfilter id='s1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.011 0.016' numOctaves='5' seed='7'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.72  0 0 0 0 0.80  0 0 0 0 0.88  0 0 0 0.34 -0.14'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23s1)'/%3E%3C/svg%3E");
-    filter: blur(22px);
-    animation: smokeDriftA 22s ease-in-out infinite;
+/* Layer 1: Large sweeping curling emerald-jade smoke ribbons */
+body::before {
+    background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='900'%3E%3Cfilter id='gs1' x='-15%25' y='-15%25' width='130%25' height='130%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.0036 0.0046' numOctaves='5' seed='14' result='base'/%3E%3CfeTurbulence type='turbulence' baseFrequency='0.0065' numOctaves='3' seed='5' result='warp'/%3E%3CfeDisplacementMap in='base' in2='warp' scale='140' xChannelSelector='R' yChannelSelector='G' result='curled'/%3E%3CfeColorMatrix in='curled' type='matrix' values='0 0 0 0 0.07  0 0 0 0 0.54  0 0 0 0 0.31  0 0 0 1.25 -0.58'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23gs1)'/%3E%3C/svg%3E"),
+        radial-gradient(ellipse 46% 36% at 22% 76%, rgba(34, 197, 94, 0.22) 0%, rgba(16, 122, 68, 0.08) 48%, transparent 76%);
+    background-repeat: repeat, no-repeat;
+    background-size: 1350px 1350px, 100% 100%;
+    filter: blur(2.5px);
+    animation: greenSmokeDriftA 24s ease-in-out infinite;
 }
 
-.smoke-wisp-b {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='640'%3E%3Cfilter id='s2'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.015 0.009' numOctaves='4' seed='23'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.35  0 0 0 0 0.68  0 0 0 0 0.84  0 0 0 0.30 -0.13'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23s2)'/%3E%3C/svg%3E");
-    filter: blur(28px);
-    animation: smokeDriftB 29s ease-in-out infinite;
-}
-
-/* Soft billowing smoke plumes */
-.smoke-plume {
-    position: absolute;
-    border-radius: 48% 52% 62% 38% / 44% 58% 42% 56%;
-    filter: blur(78px);
-    mix-blend-mode: screen;
-    will-change: transform, opacity;
-}
-
-.smoke-plume-1 {
-    width: 62vw;
-    height: 46vh;
-    left: -8vw;
-    bottom: -6vh;
-    background: radial-gradient(ellipse at 45% 50%, rgba(203, 213, 225, 0.24) 0%, rgba(148, 163, 184, 0.11) 42%, transparent 74%);
-    animation: smokeRiseOne 19s ease-in-out infinite;
-}
-
-.smoke-plume-2 {
-    width: 58vw;
-    height: 48vh;
-    right: -10vw;
-    bottom: 4vh;
-    background: radial-gradient(ellipse at 55% 48%, rgba(56, 189, 248, 0.20) 0%, rgba(148, 163, 184, 0.10) 44%, transparent 75%);
-    animation: smokeRiseTwo 24s ease-in-out infinite;
-}
-
-.smoke-plume-3 {
-    width: 54vw;
-    height: 42vh;
-    left: 22vw;
-    top: 8vh;
-    background: radial-gradient(ellipse at 50% 50%, rgba(148, 163, 184, 0.18) 0%, rgba(45, 212, 191, 0.08) 46%, transparent 74%);
-    animation: smokeSwirlThree 27s ease-in-out infinite;
-}
-
-.smoke-plume-4 {
-    width: 48vw;
-    height: 38vh;
-    right: 12vw;
-    top: -6vh;
-    background: radial-gradient(ellipse at 50% 50%, rgba(226, 232, 240, 0.16) 0%, rgba(56, 189, 248, 0.08) 45%, transparent 72%);
-    animation: smokeSwirlFour 31s ease-in-out infinite;
+/* Layer 2: Counter-swirling silky jade smoke wisps */
+body::after {
+    background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='900'%3E%3Cfilter id='gs2' x='-15%25' y='-15%25' width='130%25' height='130%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.0048 0.0034' numOctaves='4' seed='31' result='base2'/%3E%3CfeTurbulence type='turbulence' baseFrequency='0.0075' numOctaves='3' seed='19' result='warp2'/%3E%3CfeDisplacementMap in='base2' in2='warp2' scale='120' xChannelSelector='G' yChannelSelector='B' result='curled2'/%3E%3CfeColorMatrix in='curled2' type='matrix' values='0 0 0 0 0.14  0 0 0 0 0.72  0 0 0 0 0.44  0 0 0 1.05 -0.56'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23gs2)'/%3E%3C/svg%3E"),
+        radial-gradient(ellipse 48% 36% at 78% 72%, rgba(52, 211, 153, 0.18) 0%, rgba(12, 92, 52, 0.08) 46%, transparent 74%);
+    background-repeat: repeat, no-repeat;
+    background-size: 1450px 1450px, 100% 100%;
+    filter: blur(4px);
+    animation: greenSmokeDriftB 30s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .smoke-layer,
-    .smoke-plume {
+    body::before,
+    body::after {
         animation: none !important;
     }
-}
-
-/* Ensure app content layers cleanly above animated smoke */
-[data-testid="stAppViewContainer"] {
-    background: transparent !important;
-    position: relative;
-    z-index: 1;
-}
-
-section[data-testid="stSidebar"] {
-    position: relative;
-    z-index: 3;
-}
-
-.block-container [data-testid="stElementContainer"] {
-    position: relative;
-    z-index: 2;
-}
-
-.block-container [data-testid="stElementContainer"]:has(.smoke-backdrop) {
-    position: static !important;
-    z-index: 0 !important;
-    height: 0 !important;
-    min-height: 0 !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    overflow: visible !important;
 }
 
 /* Clear Streamlit's fixed top toolbar cleanly so h1 is never clipped or blurred */
@@ -315,10 +187,10 @@ header[data-testid="stHeader"] {
 }
 
 /* -------------------------------------------
-   SIDEBAR (FROSTED OBSIDIAN RAIL)
+   SIDEBAR (FROSTED DARK FOREST GLASS RAIL)
 ------------------------------------------- */
 section[data-testid="stSidebar"] {
-    background-color: rgba(11, 17, 32, 0.88) !important;
+    background-color: rgba(5, 14, 10, 0.86) !important;
     backdrop-filter: blur(14px);
     border-right: 1px solid var(--border-hairline);
 }
@@ -343,13 +215,13 @@ section[data-testid="stSidebar"] > div:first-child {
     width: 34px;
     height: 34px;
     border-radius: 9px;
-    background: linear-gradient(135deg, #0EA5E9 0%, #10B981 100%);
-    color: #06101D;
+    background: linear-gradient(135deg, #22C55E 0%, #10B981 100%);
+    color: #03120A;
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    box-shadow: 0 2px 10px rgba(14, 165, 233, 0.30);
+    box-shadow: 0 2px 12px rgba(34, 197, 94, 0.34);
 }
 
 .sidebar-brand-title {
@@ -382,7 +254,6 @@ section[data-testid="stSidebar"] > div:first-child {
     border-radius: var(--radius-md);
     padding: 0.8rem 0.9rem;
     margin: 0.65rem 0 0.9rem 0;
-    backdrop-filter: blur(8px);
 }
 
 .sidebar-rank-label {
@@ -447,7 +318,7 @@ section[data-testid="stSidebar"] > div:first-child {
     flex-shrink: 0;
 }
 
-.status-dot-saved { background: var(--accent-emerald); }
+.status-dot-saved { background: var(--accent-green-bright); }
 .status-dot-preview { background: var(--accent-amber); }
 
 .status-coverage {
@@ -522,7 +393,6 @@ div[data-testid="stMarkdownContainer"] h1.page-header-title {
     padding: 0.3rem 0.68rem;
     border-radius: 999px;
     background: var(--bg-surface);
-    backdrop-filter: blur(10px);
     border: 1px solid var(--border-hairline);
     font-size: 0.74rem;
     font-weight: 500;
@@ -535,7 +405,7 @@ div[data-testid="stMarkdownContainer"] h1.page-header-title {
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: var(--accent-emerald);
+    background: var(--accent-green-bright);
 }
 
 .meta-pill-dot-preview {
@@ -570,9 +440,9 @@ button[data-baseweb="tab"]:hover {
 }
 
 button[data-baseweb="tab"][aria-selected="true"] {
-    color: var(--accent-sky) !important;
+    color: var(--accent-green-bright) !important;
     font-weight: 600 !important;
-    border-bottom: 2px solid var(--accent-sky) !important;
+    border-bottom: 2px solid var(--accent-green) !important;
 }
 
 div[data-baseweb="tab-highlight"] {
@@ -648,7 +518,7 @@ div[data-testid="stMarkdownContainer"] h2.commodity-bar-name {
 
 .tier-routine {
     background: var(--accent-emerald-soft);
-    color: var(--accent-emerald);
+    color: var(--accent-green-bright);
     border: 1px solid var(--accent-emerald-border);
 }
 
@@ -680,7 +550,7 @@ div[data-testid="stMarkdownContainer"] h2.commodity-bar-name {
 
 .shift-down {
     background: var(--accent-emerald-soft);
-    color: var(--accent-emerald);
+    color: var(--accent-green-bright);
     border-color: var(--accent-emerald-border);
 }
 
@@ -703,8 +573,8 @@ div[data-testid="stMarkdownContainer"] h2.commodity-bar-name {
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 0.5rem;
-    background: var(--accent-sky-soft);
-    border: 1px solid var(--accent-sky-border);
+    background: var(--accent-green-soft);
+    border: 1px solid var(--accent-green-border);
     border-radius: var(--radius-sm);
     padding: 0.5rem 0.85rem;
     margin-bottom: 0.85rem;
@@ -713,12 +583,12 @@ div[data-testid="stMarkdownContainer"] h2.commodity-bar-name {
 }
 
 .weights-banner strong {
-    color: var(--accent-sky);
+    color: var(--accent-green-bright);
     font-weight: 600;
 }
 
 /* -------------------------------------------
-   FROSTED DARK KPI & SNAPSHOT CARDS
+   DARK FOREST GLASS KPI & SNAPSHOT CARDS
 ------------------------------------------- */
 .kpi-grid {
     display: grid;
@@ -729,7 +599,6 @@ div[data-testid="stMarkdownContainer"] h2.commodity-bar-name {
 
 .kpi-card {
     background: var(--bg-surface);
-    backdrop-filter: blur(12px);
     border: 1px solid var(--border-hairline);
     border-radius: var(--radius-md);
     padding: 1rem 1.15rem;
@@ -783,7 +652,7 @@ div[data-testid="stMarkdownContainer"] h2.commodity-bar-name {
 
 .kpi-delta-down {
     background: var(--accent-emerald-soft);
-    color: var(--accent-emerald);
+    color: var(--accent-green-bright);
 }
 
 .kpi-delta-ochre {
@@ -813,7 +682,6 @@ div[data-testid="stMarkdownContainer"] h2.commodity-bar-name {
 
 .pulse-item {
     background: var(--bg-surface);
-    backdrop-filter: blur(12px);
     border: 1px solid var(--border-hairline);
     border-radius: var(--radius-md);
     padding: 0.9rem 1.05rem;
@@ -855,7 +723,7 @@ div[data-testid="stMarkdownContainer"] h2.commodity-bar-name {
 
 .pulse-sub-alert { color: var(--accent-rose); }
 .pulse-sub-ochre { color: var(--accent-amber); }
-.pulse-sub-emerald { color: var(--accent-emerald); }
+.pulse-sub-emerald { color: var(--accent-green-bright); }
 
 /* -------------------------------------------
    SECTION HEADERS
@@ -891,7 +759,6 @@ div[data-testid="stMarkdownContainer"] h3.section-title {
 ------------------------------------------- */
 .card-panel {
     background: var(--bg-surface);
-    backdrop-filter: blur(12px);
     border: 1px solid var(--border-hairline);
     border-radius: var(--radius-md);
     padding: 1.25rem 1.35rem;
@@ -976,7 +843,7 @@ div[data-testid="stMarkdownContainer"] h3.section-title {
 .score-bar-track {
     width: 100%;
     height: 7px;
-    background: rgba(148, 163, 184, 0.16);
+    background: rgba(134, 239, 172, 0.14);
     border-radius: 999px;
     overflow: hidden;
 }
@@ -990,7 +857,7 @@ div[data-testid="stMarkdownContainer"] h3.section-title {
 .formula-caption {
     font-size: 0.73rem;
     color: var(--ink-muted);
-    background: rgba(7, 11, 20, 0.55);
+    background: rgba(4, 10, 7, 0.62);
     border: 1px solid var(--border-hairline);
     border-radius: var(--radius-sm);
     padding: 0.5rem 0.7rem;
@@ -1007,7 +874,7 @@ div[data-testid="stMarkdownContainer"] h3.section-title {
 }
 
 .advisory-item {
-    background: rgba(7, 11, 20, 0.52);
+    background: rgba(4, 10, 7, 0.58);
     border: 1px solid var(--border-hairline);
     border-radius: var(--radius-sm);
     padding: 0.75rem 0.9rem;
@@ -1024,7 +891,7 @@ div[data-testid="stMarkdownContainer"] h3.section-title {
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    background: var(--accent-emerald);
+    background: var(--accent-green-bright);
     flex-shrink: 0;
 }
 
@@ -1045,8 +912,8 @@ div[data-testid="stMarkdownContainer"] h3.section-title {
 
 /* Clean Info Callout */
 .callout-note {
-    background: var(--accent-sky-soft);
-    border: 1px solid var(--accent-sky-border);
+    background: var(--accent-green-soft);
+    border: 1px solid var(--accent-green-border);
     border-radius: var(--radius-sm);
     padding: 0.75rem 0.95rem;
     margin: 0.65rem 0 0.9rem 0;
@@ -1058,7 +925,7 @@ div[data-testid="stMarkdownContainer"] h3.section-title {
 }
 
 .callout-note-neutral {
-    background: rgba(7, 11, 20, 0.52);
+    background: rgba(4, 10, 7, 0.58);
     border-color: var(--border-hairline);
 }
 
@@ -1089,8 +956,8 @@ div[data-testid="stMarkdownContainer"] h3.section-title {
     width: 24px;
     height: 24px;
     border-radius: 7px;
-    background: var(--accent-sky-strong);
-    color: #06101D;
+    background: var(--accent-green);
+    color: #03120A;
     font-size: 0.75rem;
     font-weight: 700;
     display: flex;
@@ -1115,11 +982,10 @@ div[data-testid="stMarkdownContainer"] h3.section-title {
 }
 
 /* -------------------------------------------
-   STREAMLIT WIDGET REFINEMENTS (DARK GLASS)
+   STREAMLIT WIDGET REFINEMENTS
 ------------------------------------------- */
 div[data-testid="stPlotlyChart"] {
     background: var(--bg-surface);
-    backdrop-filter: blur(12px);
     border: 1px solid var(--border-hairline);
     border-radius: var(--radius-md);
     padding: 0;
@@ -1144,15 +1010,15 @@ div[data-testid="stPlotlyChart"] > div {
 
 .stButton > button[kind="primary"],
 .stDownloadButton > button[kind="primary"] {
-    background-color: var(--accent-sky-strong) !important;
-    border-color: var(--accent-sky-strong) !important;
-    color: #04101D !important;
+    background-color: var(--accent-green) !important;
+    border-color: var(--accent-green) !important;
+    color: #03120A !important;
 }
 
 .stButton > button[kind="primary"]:hover,
 .stDownloadButton > button[kind="primary"]:hover {
-    background-color: var(--accent-sky) !important;
-    border-color: var(--accent-sky) !important;
+    background-color: var(--accent-green-bright) !important;
+    border-color: var(--accent-green-bright) !important;
 }
 
 .stButton > button[kind="secondary"],
@@ -1164,15 +1030,14 @@ div[data-testid="stPlotlyChart"] > div {
 
 .stButton > button[kind="secondary"]:hover,
 .stDownloadButton > button:hover {
-    border-color: var(--accent-sky) !important;
-    color: var(--accent-sky) !important;
-    background-color: var(--accent-sky-soft) !important;
+    border-color: var(--accent-green-bright) !important;
+    color: var(--accent-green-bright) !important;
+    background-color: var(--accent-green-soft) !important;
 }
 
 /* Expanders */
 details[data-testid="stExpander"] {
     background: var(--bg-surface) !important;
-    backdrop-filter: blur(10px);
     border: 1px solid var(--border-hairline) !important;
     border-radius: var(--radius-md) !important;
     box-shadow: var(--shadow-xs);
@@ -1194,8 +1059,8 @@ section[data-testid="stFileUploaderDropzone"] {
 }
 
 section[data-testid="stFileUploaderDropzone"]:hover {
-    border-color: var(--accent-sky) !important;
-    background: var(--accent-sky-soft) !important;
+    border-color: var(--accent-green-bright) !important;
+    background: var(--accent-green-soft) !important;
 }
 
 /* Dataframes */
