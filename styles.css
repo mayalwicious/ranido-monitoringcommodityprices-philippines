@@ -189,10 +189,10 @@ body::after {
     }
 }
 
-/* Clear Streamlit's fixed top toolbar cleanly so h1 is never clipped or blurred */
+/* Balanced top breathing room now that header toolbar actions are hidden */
 .block-container {
     max-width: 1360px;
-    padding-top: 3.5rem !important;
+    padding-top: 1.5rem !important;
     padding-bottom: 2.5rem !important;
     padding-left: 2rem !important;
     padding-right: 2rem !important;
@@ -202,6 +202,22 @@ header[data-testid="stHeader"] {
     background: transparent !important;
     backdrop-filter: none !important;
     border-bottom: none !important;
+    height: 2.5rem !important;
+    pointer-events: none !important;
+}
+
+header[data-testid="stHeader"] button {
+    pointer-events: auto !important;
+}
+
+/* Hide Streamlit Cloud top-right Fork / GitHub / Deploy / Menu chrome */
+[data-testid="stToolbarActions"],
+[data-testid="stAppDeployButton"],
+[data-testid="stDecoration"],
+[data-testid="stMainMenu"],
+header[data-testid="stHeader"] [data-testid="stActionButton"],
+header[data-testid="stHeader"] a[href*="github.com"] {
+    display: none !important;
 }
 
 #MainMenu, footer {
@@ -224,7 +240,14 @@ section[data-testid="stSidebar"] {
 }
 
 section[data-testid="stSidebar"] > div:first-child {
-    padding-top: 1.15rem;
+    padding-top: 0.35rem !important;
+}
+
+[data-testid="stSidebarHeader"] {
+    padding: 0.55rem 1rem 0.2rem 1rem !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin-bottom: 0 !important;
 }
 
 .sidebar-brand {
