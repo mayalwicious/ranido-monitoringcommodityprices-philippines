@@ -1,41 +1,44 @@
-"""Editorial Agri-Market Light UI components and Plotly theming for the Food Price DSS."""
+"""Modern SaaS Light UI components and unified Inter Plotly theming for the Food Price DSS."""
 
 from __future__ import annotations
 
 import html
 from pathlib import Path
-from typing import Iterable, Mapping, Sequence
+from typing import Mapping, Sequence
 
 import plotly.graph_objects as go
 import streamlit as st
 
+FONT_FAMILY = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+
 PALETTE = {
-    "canvas": "#F7F4EE",
+    "canvas": "#F8FAFC",
     "surface": "#FFFFFF",
-    "surface_soft": "#FBF9F5",
-    "stone": "#ECE7DC",
-    "ink_primary": "#162621",
-    "ink_secondary": "#334640",
-    "ink_muted": "#62736C",
-    "grid": "#EAE4D8",
-    "axis_line": "#D8D0C2",
-    "emerald": "#1B5E43",
-    "emerald_light": "#2C7D5B",
-    "emerald_fill": "rgba(27, 94, 67, 0.11)",
-    "terracotta": "#C25634",
-    "terracotta_fill": "rgba(194, 86, 52, 0.12)",
-    "ochre": "#B87D1E",
-    "ochre_fill": "rgba(184, 125, 30, 0.12)",
-    "slate": "#39627A",
-    "slate_fill": "rgba(57, 98, 122, 0.10)",
-    "plum": "#7A4B6A",
+    "subtle": "#F1F5F9",
+    "ink_primary": "#0F172A",
+    "ink_secondary": "#334155",
+    "ink_muted": "#64748B",
+    "grid": "#EEF2F6",
+    "axis_line": "#CBD5E1",
+    "blue": "#2563EB",
+    "blue_soft": "#EFF6FF",
+    "blue_fill": "rgba(37, 99, 235, 0.09)",
+    "emerald": "#059669",
+    "emerald_fill": "rgba(5, 150, 105, 0.09)",
+    "amber": "#D97706",
+    "amber_fill": "rgba(217, 119, 6, 0.10)",
+    "rose": "#E11D48",
+    "rose_fill": "rgba(225, 29, 72, 0.10)",
+    "slate": "#475569",
+    "indigo": "#4F46E5",
+    "teal": "#0D9488",
 }
 
 COMPARISON_SERIES_COLORS = [
-    PALETTE["slate"],
-    PALETTE["ochre"],
-    PALETTE["plum"],
-    "#5B7A39",
+    PALETTE["emerald"],
+    PALETTE["amber"],
+    PALETTE["rose"],
+    PALETTE["teal"],
 ]
 
 
@@ -44,7 +47,7 @@ def _esc(value: object) -> str:
 
 
 def inject_styles() -> None:
-    """Inject the custom Editorial Agri-Market Light CSS into the Streamlit page."""
+    """Inject the Modern SaaS Light CSS with unified Inter typography."""
     css_path = Path(__file__).resolve().parent / "styles.css"
     if css_path.exists():
         css_text = css_path.read_text(encoding="utf-8")
@@ -56,16 +59,16 @@ def priority_tier(score: float | None) -> tuple[str, str, str]:
     if score is None:
         return ("Unscored", "tier-neutral", PALETTE["ink_muted"])
     if score >= 60:
-        return ("High Priority", "tier-high", PALETTE["terracotta"])
+        return ("High Priority", "tier-high", PALETTE["rose"])
     if score >= 30:
-        return ("Elevated Watch", "tier-elevated", PALETTE["ochre"])
+        return ("Elevated Watch", "tier-elevated", PALETTE["amber"])
     return ("Routine Monitoring", "tier-routine", PALETTE["emerald"])
 
 
 def render_sidebar_brand() -> None:
     svg_icon = (
-        '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" '
-        'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+        '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" '
+        'stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">'
         '<path d="M3 17l6-6 4 4 8-8"/>'
         '<path d="M17 7h4v4"/>'
         '<path d="M3 21h18"/>'
@@ -99,13 +102,21 @@ def render_sidebar_rank_card(
     total: int,
 ) -> None:
     tier_label, tier_cls, _ = priority_tier(score)
-    score_str = f"{score:.2f} / 100" if score is not None else "N/A"
-    rank_str = f"Rank #{rank} of {total} monitored commodities" if rank is not None else "Priority score unavailable"
+    score_html = (
+        f'<div class="sidebar-rank-score">{score:.2f}<span class="sidebar-rank-denom"> / 100</span></div>'
+        if score is not None
+        else '<div class="sidebar-rank-score">N/A</div>'
+    )
+    rank_str = (
+        f"Rank #{rank} of {total} commodities"
+        if rank is not None
+        else "Priority score unavailable"
+    )
     markup = (
         '<div class="sidebar-rank-card">'
         '<div class="sidebar-rank-label">Priority Standing</div>'
         '<div class="sidebar-rank-mid">'
-        f'<div class="sidebar-rank-score">{_esc(score_str)}</div>'
+        f'{score_html}'
         f'<span class="tier-badge {tier_cls}">{_esc(tier_label)}</span>'
         '</div>'
         f'<div class="sidebar-rank-meta">{_esc(rank_str)}</div>'
@@ -122,14 +133,14 @@ def render_sidebar_status(
     coverage_end: str,
 ) -> None:
     dot_cls = "status-dot-preview" if preview_active else "status-dot-saved"
-    mode_label = "Session Preview (Unsaved)" if preview_active else "Saved Project CSVs"
+    mode_label = "Session Preview" if preview_active else "Saved Project CSVs"
     markup = (
         '<div class="sidebar-status-card">'
         '<div class="status-mode-row">'
         f'<span class="status-dot {dot_cls}"></span>'
         f'<span>{_esc(mode_label)}</span>'
         '</div>'
-        f'<div style="font-size:0.75rem;color:#62736C;">{_esc(coverage_start)} &ndash; {_esc(coverage_end)}</div>'
+        f'<div class="status-coverage">{_esc(coverage_start)} &ndash; {_esc(coverage_end)}</div>'
         '<div class="status-meta-grid">'
         '<div>'
         f'<div class="status-meta-val">{commodity_count:,}</div>'
@@ -145,37 +156,27 @@ def render_sidebar_status(
     st.sidebar.markdown(markup, unsafe_allow_html=True)
 
 
-def render_masthead(
+def render_page_header(
     coverage_start: str,
     coverage_end: str,
     commodity_count: int,
     record_count: int,
     preview_active: bool,
 ) -> None:
-    mode_text = "Session Preview" if preview_active else "Baseline PSA Dataset"
+    dot_cls = "meta-pill-dot meta-pill-dot-preview" if preview_active else "meta-pill-dot"
+    mode_text = "Session Preview" if preview_active else "PSA Baseline"
     markup = (
-        '<div class="masthead">'
-        '<div class="masthead-left">'
-        '<div class="masthead-kicker">Philippine Agricultural Market Intelligence</div>'
-        '<h1 class="masthead-title">Philippine Food Commodity Price Monitoring DSS</h1>'
-        '<p class="masthead-subtitle">'
-        'Track national retail price trajectories, evaluate short-term moving-average projections, '
-        'audit external CSV datasets, and prioritize commodities requiring closer oversight.'
+        '<div class="page-header">'
+        '<div>'
+        '<h1 class="page-header-title">Philippine Food Commodity Price Monitor</h1>'
+        '<p class="page-header-sub">'
+        'Decision support dashboard for national retail price tracking, short-term forecasting, and CSV dataset auditing.'
         '</p>'
         '</div>'
-        '<div class="masthead-meta">'
-        '<div class="masthead-meta-item">'
-        '<span class="masthead-meta-label">Data Source</span>'
-        '<span class="masthead-meta-value">Philippine Statistics Authority</span>'
-        '</div>'
-        '<div class="masthead-meta-item">'
-        '<span class="masthead-meta-label">Coverage Window</span>'
-        f'<span class="masthead-meta-value">{_esc(coverage_start)} &ndash; {_esc(coverage_end)}</span>'
-        '</div>'
-        '<div class="masthead-meta-item">'
-        '<span class="masthead-meta-label">Active Dataset</span>'
-        f'<span class="masthead-meta-value">{_esc(mode_text)} ({commodity_count} items &middot; {record_count:,} obs)</span>'
-        '</div>'
+        '<div class="page-header-pills">'
+        f'<span class="meta-pill"><span class="{dot_cls}"></span>{_esc(mode_text)}</span>'
+        f'<span class="meta-pill">{_esc(coverage_start)} &ndash; {_esc(coverage_end)}</span>'
+        f'<span class="meta-pill">{commodity_count} items &middot; {record_count:,} records</span>'
         '</div>'
         '</div>'
     )
@@ -198,7 +199,7 @@ def render_market_pulse(cards: Sequence[Mapping[str, str]]) -> None:
     st.markdown(f'<div class="pulse-grid">{"".join(items_html)}</div>', unsafe_allow_html=True)
 
 
-def render_spotlight_banner(
+def render_commodity_bar(
     commodity: str,
     period_label: str,
     score: float | None,
@@ -207,7 +208,7 @@ def render_spotlight_banner(
 ) -> None:
     tier_label, tier_cls, _ = priority_tier(score)
     rank_html = (
-        f'<span class="rank-pill">Rank #{rank} / {total}</span>'
+        f'<span class="rank-pill">Rank #{rank} of {total}</span>'
         if rank is not None
         else '<span class="rank-pill">Unranked</span>'
     )
@@ -217,13 +218,12 @@ def render_spotlight_banner(
         else ""
     )
     markup = (
-        '<div class="spotlight-banner">'
-        '<div>'
-        '<div class="spotlight-eyebrow">Selected Commodity Spotlight</div>'
-        f'<h2 class="spotlight-name">{_esc(commodity)}</h2>'
-        f'<div class="spotlight-period">Filtered analysis window: {_esc(period_label)}</div>'
+        '<div class="commodity-bar">'
+        '<div class="commodity-bar-left">'
+        f'<h2 class="commodity-bar-name">{_esc(commodity)}</h2>'
+        f'<span class="commodity-bar-window">{_esc(period_label)}</span>'
         '</div>'
-        '<div class="spotlight-badges">'
+        '<div class="commodity-bar-badges">'
         f'<span class="tier-badge {tier_cls}">{_esc(tier_label)}</span>'
         f'{rank_html}'
         f'{score_html}'
@@ -234,7 +234,7 @@ def render_spotlight_banner(
 
 
 def render_kpi_row(items: Sequence[Mapping[str, str | None]], cols: int | None = None) -> None:
-    """Render a responsive row of sculpted KPI cards."""
+    """Render a responsive row of crisp SaaS KPI cards."""
     col_count = cols or max(1, len(items))
     cards_html = []
     for item in items:
@@ -264,7 +264,6 @@ def render_kpi_row(items: Sequence[Mapping[str, str | None]], cols: int | None =
 
 
 def render_section_header(
-    eyebrow: str,
     title: str,
     subtitle: str | None = None,
     tight: bool = False,
@@ -273,7 +272,6 @@ def render_section_header(
     sub_html = f'<p class="section-subtitle">{_esc(subtitle)}</p>' if subtitle else ""
     markup = (
         f'<div class="section-header{extra_cls}">'
-        f'<div class="section-eyebrow">{_esc(eyebrow)}</div>'
         f'<h3 class="section-title">{_esc(title)}</h3>'
         f'{sub_html}'
         '</div>'
@@ -308,8 +306,8 @@ def render_priority_assessment_card(
         )
 
     bars_html = (
-        _bar("Overall Price Increase", "40% weight", overall_score, PALETTE["terracotta"])
-        + _bar("Recent 3-Month Movement", "30% weight", recent_score, PALETTE["ochre"])
+        _bar("Overall Price Increase", "40% weight", overall_score, PALETTE["blue"])
+        + _bar("Recent 3-Month Movement", "30% weight", recent_score, PALETTE["amber"])
         + _bar("Historical Price Variability", "30% weight", variability_score, PALETTE["emerald"])
     )
 
@@ -322,18 +320,18 @@ def render_priority_assessment_card(
         f'<span class="priority-big-score">{score:.2f}</span>'
         '<span class="priority-big-denom"> / 100</span>'
         '</div>'
-        '<div style="display:flex;gap:0.45rem;align-items:center;flex-wrap:wrap;">'
+        '<div style="display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap;">'
         f'<span class="tier-badge {tier_cls}">{_esc(tier_label)}</span>'
         f'<span class="rank-pill">#{rank} of {total}</span>'
         '</div>'
         '</div>'
-        f'<p style="font-size:0.86rem;color:#334640;line-height:1.5;margin:0 0 1rem 0;">'
-        f'<strong>{_esc(commodity)}</strong> ranks <strong>#{rank}</strong> among '
+        f'<p style="font-size:0.83rem;color:#475569;line-height:1.5;margin:0 0 0.95rem 0;">'
+        f'<strong style="color:#0F172A;">{_esc(commodity)}</strong> ranks <strong style="color:#0F172A;">#{rank}</strong> among '
         f'{total} monitored commodities under the weighted priority index.'
         '</p>'
         f'{bars_html}'
         '<div class="formula-caption">'
-        'Score = (Overall &times; 0.40) + (Recent 3M &times; 0.30) + (Variability CV &times; 0.30)'
+        'Formula: (Overall &times; 40%) + (Recent 3M &times; 30%) + (Variability CV &times; 30%)'
         '</div>'
         '</div>'
     )
@@ -343,20 +341,23 @@ def render_priority_assessment_card(
 def render_recommendations_card(
     items: Sequence[tuple[str, str, str]],
 ) -> None:
-    """Render editorial decision support advisory cards.
+    """Render decision support advisory cards.
 
     Each item is (tag, text, tone) where tone is 'high', 'ochre', or 'emerald'.
     """
     rows_html = []
     for tag, text, tone in items:
-        cls = "advisory-item"
+        dot_cls = "advisory-dot"
         if tone == "high":
-            cls += " advisory-item-high"
+            dot_cls += " advisory-dot-high"
         elif tone == "ochre":
-            cls += " advisory-item-ochre"
+            dot_cls += " advisory-dot-ochre"
         rows_html.append(
-            f'<div class="{cls}">'
-            f'<div class="advisory-item-tag">{_esc(tag)}</div>'
+            '<div class="advisory-item">'
+            '<div class="advisory-item-head">'
+            f'<span class="{dot_cls}"></span>'
+            f'<span class="advisory-item-tag">{_esc(tag)}</span>'
+            '</div>'
             f'<div class="advisory-item-text">{_esc(text)}</div>'
             '</div>'
         )
@@ -366,12 +367,12 @@ def render_recommendations_card(
         '<div class="panel-eyebrow">Decision Support Advisory</div>'
         '<div class="panel-title">Suggested Monitoring Actions</div>'
         f'<div class="advisory-list">{"".join(rows_html)}</div>'
-        '<div class="editorial-note" style="margin-bottom:0;">'
-        '<div class="editorial-note-title">Responsible Use Guidance</div>'
-        '<div class="editorial-note-body">'
-        'Recommendations are derived solely from the project\'s monitoring priority '
-        'indicators. They support human analysts and do not represent official '
-        'government classifications or automated price-control mandates.'
+        '<div class="callout-note callout-note-neutral" style="margin-bottom:0;">'
+        '<div class="callout-note-title">Responsible Use</div>'
+        '<div class="callout-note-body">'
+        'Suggestions are generated from the project\'s monitoring priority indicators. '
+        'They assist human analysts and are not official government classifications '
+        'or automated price-control mandates.'
         '</div>'
         '</div>'
         '</div>'
@@ -379,12 +380,16 @@ def render_recommendations_card(
     st.markdown(markup, unsafe_allow_html=True)
 
 
-def render_editorial_note(title: str, body: str, tone: str = "emerald") -> None:
-    extra = f" editorial-note-{tone}" if tone in ("ochre", "terracotta") else ""
+def render_callout(title: str, body: str, tone: str = "blue") -> None:
+    extra = (
+        " callout-note-amber"
+        if tone == "amber"
+        else (" callout-note-neutral" if tone == "neutral" else "")
+    )
     markup = (
-        f'<div class="editorial-note{extra}">'
-        f'<div class="editorial-note-title">{_esc(title)}</div>'
-        f'<div class="editorial-note-body">{_esc(body)}</div>'
+        f'<div class="callout-note{extra}">'
+        f'<div class="callout-note-title">{_esc(title)}</div>'
+        f'<div class="callout-note-body">{_esc(body)}</div>'
         '</div>'
     )
     st.markdown(markup, unsafe_allow_html=True)
@@ -407,34 +412,34 @@ def render_step_header(step_num: int, title: str, subtitle: str | None = None) -
 def render_footer(coverage_start: str, coverage_end: str) -> None:
     markup = (
         '<div class="app-footer">'
-        '<div><strong>Philippine Food Commodity Price Monitoring DSS</strong> &middot; Academic Decision Support Prototype</div>'
-        f'<div>Source: Philippine Statistics Authority (PSA) &middot; {_esc(coverage_start)} &ndash; {_esc(coverage_end)}</div>'
+        '<div><strong style="color:#334155;">Philippine Food Commodity Price Monitoring DSS</strong> &middot; Academic Decision Support Prototype</div>'
+        f'<div>Data source: Philippine Statistics Authority (PSA) &middot; {_esc(coverage_start)} &ndash; {_esc(coverage_end)}</div>'
         '</div>'
     )
     st.markdown(markup, unsafe_allow_html=True)
 
 
-def apply_editorial_chart_theme(
+def apply_saas_chart_theme(
     fig: go.Figure,
     title: str | None = None,
     xaxis_title: str | None = None,
     yaxis_title: str | None = None,
-    height: int = 430,
+    height: int = 420,
     show_legend: bool = True,
     margin: dict | None = None,
     legend_x: float = 1.0,
     legend_xanchor: str = "right",
 ) -> go.Figure:
-    """Apply consistent Editorial Agri-Market Light visual styling to any Plotly figure."""
-    default_top = 98 if (title and show_legend) else (72 if title else 32)
-    effective_margin = margin or dict(l=76, r=32, t=default_top, b=66)
+    """Apply unified Inter typography and Modern SaaS Light styling to any Plotly figure."""
+    default_top = 94 if (title and show_legend) else (68 if title else 28)
+    effective_margin = margin or dict(l=74, r=30, t=default_top, b=62)
 
     layout_kwargs: dict = dict(
         height=height,
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
         font=dict(
-            family="Plus Jakarta Sans, -apple-system, BlinkMacSystemFont, sans-serif",
+            family=FONT_FAMILY,
             size=12,
             color=PALETTE["ink_secondary"],
         ),
@@ -444,7 +449,7 @@ def apply_editorial_chart_theme(
             bgcolor="#FFFFFF",
             bordercolor=PALETTE["axis_line"],
             font=dict(
-                family="Plus Jakarta Sans, sans-serif",
+                family=FONT_FAMILY,
                 size=12,
                 color=PALETTE["ink_primary"],
             ),
@@ -458,41 +463,41 @@ def apply_editorial_chart_theme(
             x=legend_x,
             title_text="",
             bgcolor="rgba(255,255,255,0)",
-            font=dict(size=11.5, color=PALETTE["ink_secondary"]),
+            font=dict(family=FONT_FAMILY, size=11.5, color=PALETTE["ink_secondary"]),
         ),
         xaxis=dict(
             title=dict(
                 text=xaxis_title or "",
                 standoff=14,
-                font=dict(size=12, color=PALETTE["ink_muted"]),
+                font=dict(family=FONT_FAMILY, size=11.5, color=PALETTE["ink_muted"]),
             ),
             automargin=True,
             showgrid=False,
             showline=True,
             linecolor=PALETTE["axis_line"],
             linewidth=1,
-            tickfont=dict(size=11.5, color=PALETTE["ink_muted"]),
+            tickfont=dict(family=FONT_FAMILY, size=11, color=PALETTE["ink_muted"]),
             zeroline=False,
         ),
         yaxis=dict(
             title=dict(
                 text=yaxis_title or "",
                 standoff=14,
-                font=dict(size=12, color=PALETTE["ink_muted"]),
+                font=dict(family=FONT_FAMILY, size=11.5, color=PALETTE["ink_muted"]),
             ),
             automargin=True,
             showgrid=True,
             gridcolor=PALETTE["grid"],
             gridwidth=1,
             showline=False,
-            tickfont=dict(size=11.5, color=PALETTE["ink_muted"]),
+            tickfont=dict(family=FONT_FAMILY, size=11, color=PALETTE["ink_muted"]),
             zeroline=False,
         ),
     )
 
     if title:
         layout_kwargs["title"] = dict(
-            text=title,
+            text=f"<b>{title}</b>",
             x=0.02,
             xanchor="left",
             xref="container",
@@ -500,8 +505,8 @@ def apply_editorial_chart_theme(
             yanchor="top",
             yref="container",
             font=dict(
-                family="Fraunces, Georgia, serif",
-                size=16.5,
+                family=FONT_FAMILY,
+                size=14.5,
                 color=PALETTE["ink_primary"],
             ),
         )

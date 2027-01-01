@@ -18,15 +18,17 @@ from csv_matcher import (
 )
 from ui_components import (
     COMPARISON_SERIES_COLORS,
+    FONT_FAMILY,
     PALETTE,
-    apply_editorial_chart_theme,
+    apply_saas_chart_theme,
     inject_styles,
     priority_tier,
-    render_editorial_note,
+    render_callout,
+    render_commodity_bar,
     render_footer,
     render_kpi_row,
     render_market_pulse,
-    render_masthead,
+    render_page_header,
     render_priority_assessment_card,
     render_recommendations_card,
     render_section_header,
@@ -34,7 +36,6 @@ from ui_components import (
     render_sidebar_rank_card,
     render_sidebar_section_label,
     render_sidebar_status,
-    render_spotlight_banner,
     render_step_header,
 )
 
@@ -43,8 +44,8 @@ from ui_components import (
 # -----------------------------------------
 
 st.set_page_config(
-    page_title="Philippine Food Commodity Price Monitoring DSS",
-    page_icon="🌾",
+    page_title="Philippine Food Commodity Price Monitor",
+    page_icon="📊",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -231,21 +232,20 @@ def _build_trend_chart(
     ].sort_values("Period")
 
     if not compare_commodities:
-        # Rich single-commodity editorial area chart with average reference & peak/trough markers
         fig.add_trace(
             go.Scatter(
                 x=primary_df["Period"],
                 y=primary_df["Retail Price"],
                 mode="lines+markers",
                 name=selected_commodity,
-                line=dict(color=PALETTE["emerald"], width=2.7),
+                line=dict(color=PALETTE["blue"], width=2.5),
                 marker=dict(
-                    size=5.5,
-                    color=PALETTE["emerald"],
+                    size=5,
+                    color=PALETTE["blue"],
                     line=dict(color="#FFFFFF", width=1.2),
                 ),
                 fill="tozeroy",
-                fillcolor=PALETTE["emerald_fill"],
+                fillcolor=PALETTE["blue_fill"],
                 hovertemplate="<b>%{x|%b %Y}</b><br>Retail Price: %{y:,.2f}<extra></extra>",
             )
         )
@@ -255,12 +255,12 @@ def _build_trend_chart(
             fig.add_hline(
                 y=avg_val,
                 line_dash="dot",
-                line_width=1.5,
+                line_width=1.4,
                 line_color=PALETTE["ink_muted"],
                 annotation_text=f" Period Avg: {avg_val:,.2f} ",
                 annotation_position="top left",
-                annotation_bgcolor="rgba(255,255,255,0.88)",
-                annotation_font=dict(size=11, color=PALETTE["ink_muted"]),
+                annotation_bgcolor="rgba(255,255,255,0.92)",
+                annotation_font=dict(family=FONT_FAMILY, size=11, color=PALETTE["ink_muted"]),
             )
 
         if len(primary_df) >= 3:
@@ -275,11 +275,11 @@ def _build_trend_chart(
                     name="Peak",
                     text=[f"Peak {peak_row['Retail Price']:,.2f}"],
                     textposition="top center",
-                    textfont=dict(size=11, color=PALETTE["terracotta"]),
+                    textfont=dict(family=FONT_FAMILY, size=11, color=PALETTE["rose"]),
                     marker=dict(
                         symbol="diamond",
-                        size=10,
-                        color=PALETTE["terracotta"],
+                        size=9.5,
+                        color=PALETTE["rose"],
                         line=dict(color="#FFFFFF", width=1.8),
                     ),
                     hovertemplate="<b>Period Peak (%{x|%b %Y})</b><br>%{y:,.2f}<extra></extra>",
@@ -293,11 +293,11 @@ def _build_trend_chart(
                     name="Low",
                     text=[f"Low {low_row['Retail Price']:,.2f}"],
                     textposition="bottom center",
-                    textfont=dict(size=11, color=PALETTE["slate"]),
+                    textfont=dict(family=FONT_FAMILY, size=11, color=PALETTE["emerald"]),
                     marker=dict(
                         symbol="circle",
                         size=9,
-                        color=PALETTE["slate"],
+                        color=PALETTE["emerald"],
                         line=dict(color="#FFFFFF", width=1.8),
                     ),
                     hovertemplate="<b>Period Low (%{x|%b %Y})</b><br>%{y:,.2f}<extra></extra>",
@@ -310,11 +310,10 @@ def _build_trend_chart(
         fig.update_yaxes(range=[max(0.0, y_min - y_span * 0.22), y_max + y_span * 0.22])
 
         yaxis_label = "Retail Price (PSA Unit)"
-        chart_title = "Monthly Retail Price Trajectory"
+        chart_title = "Monthly Retail Price Trend"
     else:
-        # Multi-commodity comparison
         all_selected = [selected_commodity] + compare_commodities
-        series_colors = [PALETTE["emerald"]] + COMPARISON_SERIES_COLORS
+        series_colors = [PALETTE["blue"]] + COMPARISON_SERIES_COLORS
 
         for idx, comm in enumerate(all_selected):
             sub = prices_df[
@@ -344,7 +343,7 @@ def _build_trend_chart(
                     name=comm,
                     line=dict(
                         color=series_colors[idx % len(series_colors)],
-                        width=2.8 if is_primary else 2.0,
+                        width=2.6 if is_primary else 2.0,
                         dash="solid",
                     ),
                     marker=dict(size=5) if is_primary else None,
@@ -360,8 +359,8 @@ def _build_trend_chart(
                 line_color=PALETTE["ink_muted"],
                 annotation_text=" Baseline = 100 ",
                 annotation_position="bottom left",
-                annotation_bgcolor="rgba(255,255,255,0.88)",
-                annotation_font=dict(size=11, color=PALETTE["ink_muted"]),
+                annotation_bgcolor="rgba(255,255,255,0.92)",
+                annotation_font=dict(family=FONT_FAMILY, size=11, color=PALETTE["ink_muted"]),
             )
             yaxis_label = "Indexed Price (Start = 100)"
             chart_title = "Indexed Peer Comparison"
@@ -369,14 +368,14 @@ def _build_trend_chart(
             yaxis_label = "Retail Price (PSA Unit)"
             chart_title = "Retail Price Comparison"
 
-    apply_editorial_chart_theme(
+    apply_saas_chart_theme(
         fig,
         title=chart_title,
         xaxis_title="Month",
         yaxis_title=yaxis_label,
-        height=445,
+        height=410,
         show_legend=True,
-        margin=dict(l=78, r=32, t=104, b=66),
+        margin=dict(l=76, r=30, t=98, b=62),
         legend_x=1.0,
         legend_xanchor="right",
     )
@@ -387,11 +386,11 @@ def _build_trend_chart(
             xanchor="left",
             y=1.03,
             yanchor="bottom",
-            bgcolor=PALETTE["surface_soft"],
-            activecolor="#D6E9DF",
+            bgcolor=PALETTE["canvas"],
+            activecolor="#DBEAFE",
             bordercolor=PALETTE["axis_line"],
             borderwidth=1,
-            font=dict(size=11, color=PALETTE["ink_primary"]),
+            font=dict(family=FONT_FAMILY, size=11, color=PALETTE["ink_primary"]),
             buttons=[
                 dict(count=6, label="6M", step="month", stepmode="backward"),
                 dict(count=1, label="1Y", step="year", stepmode="backward"),
@@ -408,7 +407,6 @@ def _build_forecast_chart(
     backtest_forecast: pd.Series,
     forecast_month: pd.Period,
     next_month_forecast: float,
-    selected_commodity: str,
 ) -> go.Figure:
     fig = go.Figure()
 
@@ -423,46 +421,42 @@ def _build_forecast_chart(
     last_actual_val = float(monthly_prices.iloc[-1])
     next_ts = forecast_month.to_timestamp()
 
-    # Actual series
     fig.add_trace(
         go.Scatter(
             x=actual_x,
             y=actual_y,
             mode="lines+markers",
             name="Actual Price",
-            line=dict(color=PALETTE["emerald"], width=2.5),
-            marker=dict(size=4.5, color=PALETTE["emerald"]),
+            line=dict(color=PALETTE["blue"], width=2.4),
+            marker=dict(size=4.5, color=PALETTE["blue"]),
             fill="tozeroy",
-            fillcolor="rgba(27, 94, 67, 0.07)",
+            fillcolor="rgba(37, 99, 235, 0.07)",
             hovertemplate="<b>Actual (%{x|%b %Y})</b>: %{y:,.2f}<extra></extra>",
         )
     )
 
-    # Historical 1-month-ahead backtest series
     fig.add_trace(
         go.Scatter(
             x=bt_x,
             y=bt_y,
             mode="lines",
             name="3-Month MA Backtest",
-            line=dict(color=PALETTE["ochre"], width=2.0, dash="dot"),
+            line=dict(color=PALETTE["amber"], width=2.0, dash="dot"),
             hovertemplate="<b>Backtest Est. (%{x|%b %Y})</b>: %{y:,.2f}<extra></extra>",
         )
     )
 
-    # Dotted bridge into next-month projection
     fig.add_trace(
         go.Scatter(
             x=[last_actual_ts, next_ts],
             y=[last_actual_val, next_month_forecast],
             mode="lines",
             showlegend=False,
-            line=dict(color=PALETTE["terracotta"], width=2.2, dash="dash"),
+            line=dict(color=PALETTE["rose"], width=2.2, dash="dash"),
             hoverinfo="skip",
         )
     )
 
-    # Next-month forecast marker
     fig.add_trace(
         go.Scatter(
             x=[next_ts],
@@ -471,11 +465,11 @@ def _build_forecast_chart(
             name=f"Forecast ({forecast_month.strftime('%b %Y')})",
             text=[f"{next_month_forecast:,.2f}"],
             textposition="top center",
-            textfont=dict(size=11.5, color=PALETTE["terracotta"]),
+            textfont=dict(family=FONT_FAMILY, size=11.5, color=PALETTE["rose"]),
             marker=dict(
                 symbol="diamond",
-                size=11.5,
-                color=PALETTE["terracotta"],
+                size=11,
+                color=PALETTE["rose"],
                 line=dict(color="#FFFFFF", width=2),
             ),
             hovertemplate=(
@@ -490,14 +484,14 @@ def _build_forecast_chart(
     y_span = max(y_max - y_min, y_max * 0.1, 1.0)
     fig.update_yaxes(range=[max(0.0, y_min - y_span * 0.16), y_max + y_span * 0.22])
 
-    apply_editorial_chart_theme(
+    apply_saas_chart_theme(
         fig,
         title="Actual Retail Price vs. 3-Month Moving Average",
         xaxis_title="Month",
         yaxis_title="Retail Price (PSA Unit)",
-        height=445,
+        height=420,
         show_legend=True,
-        margin=dict(l=78, r=42, t=102, b=66),
+        margin=dict(l=76, r=42, t=96, b=62),
         legend_x=0.0,
         legend_xanchor="left",
     )
@@ -508,7 +502,7 @@ def _build_residuals_chart(evaluation: pd.DataFrame) -> go.Figure:
     residuals = evaluation["Actual Price"] - evaluation["Forecast Price"]
     x_ts = residuals.index.to_timestamp()
     colors = [
-        PALETTE["terracotta"] if v >= 0 else PALETTE["emerald"]
+        PALETTE["rose"] if v >= 0 else PALETTE["emerald"]
         for v in residuals.values
     ]
 
@@ -519,21 +513,21 @@ def _build_residuals_chart(evaluation: pd.DataFrame) -> go.Figure:
                 y=residuals.values,
                 marker_color=colors,
                 marker_line_width=0,
-                opacity=0.86,
+                opacity=0.84,
                 hovertemplate="<b>%{x|%b %Y}</b><br>Error (Actual − Forecast): %{y:+,.2f}<extra></extra>",
             )
         ]
     )
     fig.add_hline(y=0, line_color=PALETTE["axis_line"], line_width=1.2)
 
-    apply_editorial_chart_theme(
+    apply_saas_chart_theme(
         fig,
         title="Monthly Backtesting Residuals (Actual − Forecast)",
         xaxis_title="Month",
         yaxis_title="Price Error",
-        height=320,
+        height=300,
         show_legend=False,
-        margin=dict(l=78, r=32, t=72, b=64),
+        margin=dict(l=76, r=30, t=68, b=60),
     )
     return fig
 
@@ -552,7 +546,7 @@ def _build_ranking_chart(priorities_df: pd.DataFrame, selected_commodity: str) -
     ranking = priorities_df.sort_values("Monitoring Priority Score", ascending=True)
     bar_colors = [priority_tier(float(s))[2] for s in ranking["Monitoring Priority Score"]]
     line_widths = [
-        2.5 if c == selected_commodity else 0
+        2.4 if c == selected_commodity else 0
         for c in ranking["Commodity"]
     ]
     line_colors = [
@@ -575,7 +569,7 @@ def _build_ranking_chart(priorities_df: pd.DataFrame, selected_commodity: str) -
                 textposition="outside",
                 cliponaxis=False,
                 textfont=dict(
-                    family="JetBrains Mono, monospace",
+                    family=FONT_FAMILY,
                     size=11.5,
                     color=PALETTE["ink_primary"],
                 ),
@@ -584,14 +578,14 @@ def _build_ranking_chart(priorities_df: pd.DataFrame, selected_commodity: str) -
         ]
     )
 
-    apply_editorial_chart_theme(
+    apply_saas_chart_theme(
         fig,
         title="Composite Priority Score Ranking (0–100)",
         xaxis_title="Monitoring Priority Score",
         yaxis_title="",
-        height=max(460, len(ranking) * 38 + 115),
+        height=max(440, len(ranking) * 36 + 110),
         show_legend=False,
-        margin=dict(l=24, r=54, t=72, b=66),
+        margin=dict(l=24, r=52, t=68, b=62),
     )
     fig.update_xaxes(range=[0, 108], showgrid=True, gridcolor=PALETTE["grid"])
     fig.update_yaxes(showgrid=False, automargin=True, ticksuffix="  ")
@@ -614,7 +608,7 @@ def _build_priority_matrix_chart(
     df = priorities_df.copy().reset_index(drop=True)
     colors = [priority_tier(float(s))[2] for s in df["Monitoring Priority Score"]]
     sizes = [max(13.0, float(s) * 0.34 + 10.0) for s in df["Monitoring Priority Score"]]
-    border_widths = [3.0 if c == selected_commodity else 1.4 for c in df["Commodity"]]
+    border_widths = [2.8 if c == selected_commodity else 1.4 for c in df["Commodity"]]
     border_colors = [
         PALETTE["ink_primary"] if c == selected_commodity else "#FFFFFF"
         for c in df["Commodity"]
@@ -655,7 +649,7 @@ def _build_priority_matrix_chart(
     y_lo, y_hi = max(0.0, y_min - y_pad), y_max + y_pad
 
     # Collision-avoiding label annotations in approximate pixel space
-    plot_w, plot_h = 410.0, 340.0
+    plot_w, plot_h = 410.0, 330.0
     placed_boxes: list[tuple[float, float, float, float]] = []
 
     def _to_px(xv: float, yv: float) -> tuple[float, float]:
@@ -663,33 +657,32 @@ def _build_priority_matrix_chart(
         py = ((y_hi - yv) / max(y_hi - y_lo, 1e-6)) * plot_h
         return px, py
 
-    # Register marker circles as soft obstacles so labels don't sit on other dots
     marker_px = [
         _to_px(float(r["Overall Price Change (%)"]), float(r["Price Variability CV (%)"]))
         for _, r in df.iterrows()
     ]
 
     candidate_offsets = [
-        (0, -22),
-        (0, 22),
-        (36, 0),
-        (-36, 0),
-        (34, -22),
-        (-34, -22),
-        (34, 22),
-        (-34, 22),
-        (0, -38),
-        (0, 38),
-        (54, -18),
-        (-54, -18),
-        (54, 20),
-        (-54, 20),
-        (46, -38),
-        (-46, -38),
-        (46, 38),
-        (-46, 38),
-        (70, 0),
-        (-70, 0),
+        (0, -24),
+        (0, 24),
+        (38, 0),
+        (-38, 0),
+        (36, -22),
+        (-36, -22),
+        (36, 22),
+        (-36, 22),
+        (0, -40),
+        (0, 40),
+        (56, -18),
+        (-56, -18),
+        (56, 20),
+        (-56, 20),
+        (48, -38),
+        (-48, -38),
+        (48, 38),
+        (-48, 38),
+        (72, 0),
+        (-72, 0),
     ]
 
     order = df.sort_values("Monitoring Priority Score", ascending=False).index.tolist()
@@ -702,16 +695,15 @@ def _build_priority_matrix_chart(
         lbl_h = 18.0
         px, py = _to_px(xv, yv)
 
-        best_offset = (0, -22)
+        best_offset = (0, -24)
         best_penalty = float("inf")
-        best_box = (px - lbl_w / 2, px + lbl_w / 2, py - 22 - lbl_h / 2, py - 22 + lbl_h / 2)
+        best_box = (px - lbl_w / 2, px + lbl_w / 2, py - 24 - lbl_h / 2, py - 24 + lbl_h / 2)
 
         for ax, ay in candidate_offsets:
             cx, cy = px + ax, py + ay
             box = (cx - lbl_w / 2, cx + lbl_w / 2, cy - lbl_h / 2, cy + lbl_h / 2)
 
             penalty = 0.0
-            # Keep inside plot bounds
             if box[0] < 4:
                 penalty += (4 - box[0]) * 12
             if box[1] > plot_w - 4:
@@ -721,21 +713,18 @@ def _build_priority_matrix_chart(
             if box[3] > plot_h - 4:
                 penalty += (box[3] - (plot_h - 4)) * 12
 
-            # Avoid overlapping already-placed labels
             for ob in placed_boxes:
                 ox = max(0.0, min(box[1], ob[1]) - max(box[0], ob[0]) + 4.0)
                 oy = max(0.0, min(box[3], ob[3]) - max(box[2], ob[2]) + 3.0)
                 if ox > 0 and oy > 0:
                     penalty += ox * oy * 2.5
 
-            # Avoid sitting on top of any marker center
             for m_idx, (mx, my) in enumerate(marker_px):
                 if m_idx == idx:
                     continue
                 if box[0] - 8 <= mx <= box[1] + 8 and box[2] - 8 <= my <= box[3] + 8:
                     penalty += 350.0
 
-            # Slight preference for shorter offset distance
             penalty += (abs(ax) + abs(ay)) * 0.15
 
             if penalty < best_penalty:
@@ -754,15 +743,16 @@ def _build_priority_matrix_chart(
             text=f"<b>{short_lbl}</b>" if is_selected else short_lbl,
             showarrow=True,
             arrowhead=0,
-            arrowwidth=1 if dist > 26 else 0.1,
-            arrowcolor="rgba(138, 152, 145, 0.65)" if dist > 26 else "rgba(0, 0, 0, 0)",
+            arrowwidth=1 if dist > 28 else 0.1,
+            arrowcolor="rgba(148, 163, 184, 0.7)" if dist > 28 else "rgba(0, 0, 0, 0)",
             ax=best_offset[0],
             ay=best_offset[1],
             font=dict(
+                family=FONT_FAMILY,
                 size=10.5,
                 color=PALETTE["ink_primary"] if is_selected else PALETTE["ink_secondary"],
             ),
-            bgcolor="rgba(255,255,255,0.82)",
+            bgcolor="rgba(255,255,255,0.88)",
             borderpad=2,
         )
 
@@ -776,18 +766,18 @@ def _build_priority_matrix_chart(
             line_width=1.2,
             annotation_text=f" Avg CV ({avg_cv:.1f}%) ",
             annotation_position="top right",
-            annotation_bgcolor="rgba(255,255,255,0.88)",
-            annotation_font=dict(size=10.5, color=PALETTE["ink_muted"]),
+            annotation_bgcolor="rgba(255,255,255,0.92)",
+            annotation_font=dict(family=FONT_FAMILY, size=10.5, color=PALETTE["ink_muted"]),
         )
 
-    apply_editorial_chart_theme(
+    apply_saas_chart_theme(
         fig,
         title="Inflation vs. Volatility Matrix",
         xaxis_title="Overall Price Change (%)",
         yaxis_title="Price Variability CV (%)",
-        height=max(460, len(df) * 38 + 115),
+        height=max(440, len(df) * 36 + 110),
         show_legend=False,
-        margin=dict(l=74, r=28, t=72, b=66),
+        margin=dict(l=72, r=28, t=68, b=62),
     )
     fig.update_layout(hovermode="closest")
     fig.update_xaxes(range=[x_lo, x_hi], showgrid=True, gridcolor=PALETTE["grid"])
@@ -814,7 +804,6 @@ selected_commodity = st.sidebar.selectbox(
     label_visibility="collapsed",
 )
 
-# Priority standing preview inside sidebar
 selected_priority = (
     priorities[priorities["Commodity"] == selected_commodity]
     if not priorities.empty
@@ -852,7 +841,7 @@ period_preset = st.sidebar.radio(
 
 if period_preset == "All":
     selected_dates = (min_date, max_date)
-    st.sidebar.caption(f"Showing full coverage: {coverage_start} – {coverage_end}")
+    st.sidebar.caption(f"Full range: {coverage_start} – {coverage_end}")
 elif period_preset in ("3Y", "2Y", "1Y"):
     years = int(period_preset[0])
     computed_start = (pd.Timestamp(max_date) - pd.DateOffset(years=years)).date()
@@ -870,7 +859,7 @@ else:
         label_visibility="collapsed",
     )
 
-render_sidebar_section_label("Peer Comparison (Optional)")
+render_sidebar_section_label("Peer Comparison")
 peer_options = [c for c in commodities if c != selected_commodity]
 compare_commodities = st.sidebar.multiselect(
     "Overlay commodities on trend chart",
@@ -884,7 +873,7 @@ compare_commodities = st.sidebar.multiselect(
 indexed_comparison = False
 if compare_commodities:
     indexed_comparison = st.sidebar.toggle(
-        "Normalize to Base 100 (Indexed Growth)",
+        "Normalize to Base 100",
         value=True,
         help="Scales each commodity to 100 at the start of the selected window for direct % trajectory comparison.",
     )
@@ -911,12 +900,12 @@ if preview_active:
 
 
 # -----------------------------------------
-# MAIN HEADER & MARKET PULSE
+# STREAMLINED TOP HEADER
 # -----------------------------------------
 
-render_masthead(
-    coverage_start=coverage_start_full,
-    coverage_end=coverage_end_full,
+render_page_header(
+    coverage_start=coverage_start,
+    coverage_end=coverage_end,
     commodity_count=int(prices["Commodity"].nunique()),
     record_count=len(prices),
     preview_active=preview_active,
@@ -930,11 +919,11 @@ if preview_active:
     with banner_col1:
         preview_detail = st.session_state.get("preview_summary_text", "")
         detail_str = f" ({preview_detail})" if preview_detail else ""
-        render_editorial_note(
+        render_callout(
             "Session Preview Mode Active",
             "Displaying merged CSV data in memory only. Project CSV files on disk have not been modified."
             + detail_str,
-            tone="ochre",
+            tone="amber",
         )
     with banner_col2:
         if st.button(
@@ -945,8 +934,6 @@ if preview_active:
             _reset_session_preview()
             st.session_state["flash_message"] = "Reset to the saved project dataset."
             st.rerun()
-
-render_market_pulse(_build_market_pulse_cards(priorities, indicators, prices))
 
 
 # -----------------------------------------
@@ -976,21 +963,21 @@ if valid_date_selection:
 # NAVIGATION TABS
 # -----------------------------------------
 
-tab_spotlight, tab_forecast, tab_rankings, tab_import = st.tabs(
+tab_overview, tab_forecast, tab_rankings, tab_import = st.tabs(
     [
-        "Commodity Spotlight",
+        "Commodity Overview",
         "Forecast & Backtesting",
-        "Market Rankings & Data",
+        "Market Rankings",
         "CSV Import & Audit",
     ]
 )
 
 
 # =========================================
-# TAB 1: COMMODITY SPOTLIGHT
+# TAB 1: COMMODITY OVERVIEW
 # =========================================
 
-with tab_spotlight:
+with tab_overview:
     if not valid_date_selection:
         if not isinstance(selected_dates, (tuple, list)) or len(selected_dates) != 2:
             st.warning("Please select both a start date and an end date in the sidebar.")
@@ -1000,11 +987,11 @@ with tab_spotlight:
         st.warning("No price records are available for this commodity and period selection.")
     else:
         period_str = (
-            f"{filtered.iloc[0]['Period'].strftime('%B %Y')} – "
-            f"{filtered.iloc[-1]['Period'].strftime('%B %Y')}"
+            f"{filtered.iloc[0]['Period'].strftime('%b %Y')} – "
+            f"{filtered.iloc[-1]['Period'].strftime('%b %Y')}"
         )
 
-        render_spotlight_banner(
+        render_commodity_bar(
             commodity=selected_commodity,
             period_label=period_str,
             score=sel_score,
@@ -1014,7 +1001,7 @@ with tab_spotlight:
 
         first_price = float(filtered.iloc[0]["Retail Price"])
         latest_price = float(filtered.iloc[-1]["Retail Price"])
-        latest_month_str = filtered.iloc[-1]["Period"].strftime("%B %Y")
+        latest_month_str = filtered.iloc[-1]["Period"].strftime("%b %Y")
         first_month_str = filtered.iloc[0]["Period"].strftime("%b %Y")
 
         mom_delta_str = None
@@ -1054,7 +1041,7 @@ with tab_spotlight:
         elif variability >= 12:
             vol_str, vol_tag, vol_tone = f"{variability:.2f}%", "Moderate", "ochre"
         else:
-            vol_str, vol_tag, vol_tone = f"{variability:.2f}%", "Relatively steady", "down"
+            vol_str, vol_tag, vol_tone = f"{variability:.2f}%", "Steady", "down"
 
         render_kpi_row(
             [
@@ -1077,7 +1064,7 @@ with tab_spotlight:
                     "value": f"{average_price:,.2f}",
                     "delta": f"{min_price:,.1f}–{max_price:,.1f}",
                     "delta_tone": "neutral",
-                    "foot": "Min–max observed range in window",
+                    "foot": "Observed min–max range",
                 },
                 {
                     "label": "Price Variability (CV)",
@@ -1090,7 +1077,7 @@ with tab_spotlight:
             cols=4,
         )
 
-        # Historical Price Trend Chart
+        # Primary Trend Chart (visible immediately above the fold)
         trend_fig = _build_trend_chart(
             prices_df=prices,
             selected_commodity=selected_commodity,
@@ -1102,15 +1089,14 @@ with tab_spotlight:
         st.plotly_chart(trend_fig, width="stretch", theme=None, config=PLOTLY_CONFIG)
 
         st.caption(
-            "Price values are displayed as recorded in the Philippine Statistics Authority (PSA) dataset. "
-            "Refer to original PSA metadata for the applicable retail unit."
+            "Values reflect national retail prices as published by the Philippine Statistics Authority (PSA). "
+            "Refer to source metadata for applicable retail units."
         )
 
-        # Two-Column Priority Assessment & Decision Support Advisory
+        # Priority Assessment & Decision Support Advisory
         render_section_header(
-            eyebrow="Monitoring Intelligence",
             title="Priority Assessment & Advisory",
-            subtitle="Weighted evaluation of long-term appreciation, recent momentum, and historical price dispersion.",
+            subtitle="Weighted evaluation of long-term appreciation, recent 3-month momentum, and historical volatility.",
         )
 
         if not selected_priority.empty:
@@ -1176,11 +1162,10 @@ with tab_spotlight:
 
 with tab_forecast:
     render_section_header(
-        eyebrow="Predictive Analysis",
         title=f"3-Month Moving Average Forecast — {selected_commodity}",
         subtitle=(
-            "Estimates the next month's retail price from the latest three consecutive monthly "
-            "observations and validates historical accuracy via one-month-ahead backtesting."
+            "Projects next month's retail price from the latest three consecutive monthly observations "
+            "and evaluates historical accuracy via one-month-ahead backtesting."
         ),
         tight=True,
     )
@@ -1257,28 +1242,28 @@ with tab_forecast:
                         "value": f"{next_month_forecast:,.2f}",
                         "delta": f"{est_diff_pct:+.2f}% vs latest",
                         "delta_tone": est_tone,
-                        "foot": f"Mean of last 3 months (latest actual: {latest_actual:,.2f})",
+                        "foot": f"Latest actual: {latest_actual:,.2f}",
                     },
                     {
                         "label": "Backtesting MAE",
                         "value": f"{mae:,.2f}" if mae is not None else "N/A",
                         "delta": "Avg abs error",
                         "delta_tone": "neutral",
-                        "foot": "Mean absolute deviation in price units",
+                        "foot": "Mean absolute deviation",
                     },
                     {
                         "label": "Backtesting MAPE",
                         "value": f"{mape:.2f}%" if mape is not None else "N/A",
                         "delta": acc_badge,
                         "delta_tone": acc_tone,
-                        "foot": "Lower values reflect stronger historical accuracy",
+                        "foot": "Lower values indicate tighter fit",
                     },
                     {
                         "label": "Evaluated Periods",
                         "value": f"{len(evaluation):,}",
                         "delta": "1-month ahead",
                         "delta_tone": "neutral",
-                        "foot": "Historical backtesting checkpoints",
+                        "foot": "Historical backtest checkpoints",
                     },
                 ],
                 cols=4,
@@ -1289,7 +1274,6 @@ with tab_forecast:
                 backtest_forecast=backtest_forecast,
                 forecast_month=forecast_month,
                 next_month_forecast=next_month_forecast,
-                selected_commodity=selected_commodity,
             )
             st.plotly_chart(forecast_fig, width="stretch", theme=None, config=PLOTLY_CONFIG)
 
@@ -1297,13 +1281,12 @@ with tab_forecast:
                 residuals_fig = _build_residuals_chart(evaluation)
                 st.plotly_chart(residuals_fig, width="stretch", theme=None, config=PLOTLY_CONFIG)
 
-            render_editorial_note(
+            render_callout(
                 "Forecasting Method & Interpretation",
-                "Uses a simple three-month moving average across the commodity's full continuous monthly "
-                "series. Earlier dashed points represent historical one-month-ahead backtests; the terracotta "
-                "diamond marks the projected next-month estimate. Forecasts are analytical estimates, not "
-                "actual PSA observations or guaranteed market prices.",
-                tone="emerald",
+                "Uses a simple three-month moving average over the full continuous monthly series. "
+                "Dotted amber points show historical one-month-ahead backtests; the rose diamond marks the "
+                "projected next-month estimate. Forecasts are analytical estimates, not official PSA observations.",
+                tone="blue",
             )
         else:
             st.warning(
@@ -1317,18 +1300,19 @@ with tab_forecast:
 # =========================================
 
 with tab_rankings:
+    render_market_pulse(_build_market_pulse_cards(priorities, indicators, prices))
+
     render_section_header(
-        eyebrow="Cross-Commodity Comparison",
         title="All Commodities: Monitoring Priority Ranking",
         subtitle=(
-            "Compare relative monitoring urgency across the full PSA commodity basket. "
-            f"Currently highlighted: {selected_commodity}."
+            "Compare relative monitoring urgency across the PSA basket. "
+            f"Currently selected: {selected_commodity}."
         ),
         tight=True,
     )
 
     if not priorities.empty:
-        rank_col, matrix_col = st.columns([1.22, 1.0], gap="medium")
+        rank_col, matrix_col = st.columns([1.18, 1.0], gap="medium")
         with rank_col:
             ranking_fig = _build_ranking_chart(priorities, selected_commodity)
             st.plotly_chart(ranking_fig, width="stretch", theme=None, config=PLOTLY_CONFIG)
@@ -1337,7 +1321,6 @@ with tab_rankings:
             if matrix_fig is not None:
                 st.plotly_chart(matrix_fig, width="stretch", theme=None, config=PLOTLY_CONFIG)
 
-        # Enriched Priority Standings Table
         standings = priorities.copy()
         standings["Monitoring Tier"] = standings["Monitoring Priority Score"].apply(
             lambda s: priority_tier(float(s))[0]
@@ -1380,11 +1363,9 @@ with tab_rankings:
     else:
         st.info("No priority rankings available for the current dataset.")
 
-    # Filtered Price Records & Export
     render_section_header(
-        eyebrow="Underlying Observations",
         title=f"Filtered Price Records — {selected_commodity}",
-        subtitle="National monthly retail prices matching your sidebar commodity and period selection.",
+        subtitle="Monthly retail observations matching your sidebar commodity and date selection.",
     )
 
     if valid_date_selection and not filtered.empty:
@@ -1424,11 +1405,7 @@ with tab_rankings:
     else:
         st.info("Adjust your sidebar date selection to view and download filtered price records.")
 
-    # Methodology & About
-    render_section_header(
-        eyebrow="Documentation",
-        title="Methodology, Scope & Governance",
-    )
+    render_section_header(title="Methodology & Documentation")
 
     doc_col1, doc_col2 = st.columns(2, gap="medium")
     with doc_col1:
@@ -1488,11 +1465,10 @@ with tab_rankings:
 
 with tab_import:
     render_section_header(
-        eyebrow="Dataset Ingestion & Reconciliation",
         title="Import CSV & Match Against Existing Dataset",
         subtitle=(
-            "Upload one or more CSV files to match and audit records against food_commodity_prices_clean.csv. "
-            "Runs in safe Compare / Audit Mode by default—nothing is modified until you explicitly preview or save."
+            "Upload one or more CSV files to audit records against food_commodity_prices_clean.csv. "
+            "Runs in safe Compare / Audit Mode by default—nothing changes until you preview or save."
         ),
         tight=True,
     )
@@ -1551,7 +1527,6 @@ with tab_import:
             st.error(err)
 
         if parse_results:
-            # Step 1: Uploaded File Summary
             render_step_header(
                 1,
                 "Uploaded File Summary",
@@ -1583,7 +1558,6 @@ with tab_import:
                 price_tolerance=price_tolerance,
             )
 
-            # Step 2: Commodity Matching
             render_step_header(
                 2,
                 "Commodity Matching",
@@ -1649,7 +1623,6 @@ with tab_import:
                 hide_index=True,
             )
 
-            # Step 3: Compare & Audit Summary
             render_step_header(
                 3,
                 "Compare & Audit Summary",
@@ -1717,7 +1690,6 @@ with tab_import:
                 cols=3,
             )
 
-            # Step 4: Visual Comparison
             comp_df = match_summary.comparison_df
             comparable_rows = comp_df[
                 comp_df["Match Status"].isin(["Exact Match", "Price Difference"])
@@ -1748,8 +1720,8 @@ with tab_import:
                         y=existing_pts["Existing Price"],
                         mode="lines+markers",
                         name="Existing Dataset",
-                        line=dict(color=PALETTE["emerald"], width=2.4),
-                        marker=dict(size=5.5, color=PALETTE["emerald"]),
+                        line=dict(color=PALETTE["blue"], width=2.4),
+                        marker=dict(size=5, color=PALETTE["blue"]),
                     )
                 )
                 compare_fig.add_trace(
@@ -1758,26 +1730,28 @@ with tab_import:
                         y=uploaded_pts["Uploaded Price"],
                         mode="lines+markers",
                         name="Uploaded CSV",
-                        line=dict(color=PALETTE["terracotta"], width=2.2, dash="dash"),
-                        marker=dict(symbol="diamond", size=6, color=PALETTE["terracotta"]),
+                        line=dict(color=PALETTE["rose"], width=2.2, dash="dash"),
+                        marker=dict(symbol="diamond", size=6, color=PALETTE["rose"]),
                     )
                 )
 
-                apply_editorial_chart_theme(
+                apply_saas_chart_theme(
                     compare_fig,
                     title=f"Existing vs. Uploaded Price Comparison — {chart_commodity}",
                     xaxis_title="Month",
                     yaxis_title="Retail Price",
-                    height=380,
+                    height=370,
                     show_legend=True,
+                    margin=dict(l=76, r=30, t=94, b=62),
+                    legend_x=0.0,
+                    legend_xanchor="left",
                 )
                 st.plotly_chart(compare_fig, width="stretch", theme=None, config=PLOTLY_CONFIG)
 
-            # Step 5: Filterable Audit Table
             render_step_header(
                 5,
                 "Detailed Record-by-Record Match Report",
-                "Filter discrepancies, new periods, and exact matches, or export the full reconciliation audit.",
+                "Filter discrepancies, new periods, and exact matches, or export the full audit.",
             )
 
             all_statuses_order = [
@@ -1850,7 +1824,6 @@ with tab_import:
                 key="download_audit_report",
             )
 
-            # Step 6: Optional Apply
             render_step_header(
                 6,
                 "Optional: Apply Imported Data to the System",
@@ -1873,12 +1846,12 @@ with tab_import:
             has_changes = (records_to_add + records_to_update) > 0
 
             if has_changes:
-                render_editorial_note(
+                render_callout(
                     "Merge Impact Preview",
                     f"Under the selected rule, {records_to_update:,} existing record(s) would be updated "
                     f"and {records_to_add:,} new record(s) would be added. Indicators and monitoring "
                     "priority rankings will recalculate automatically.",
-                    tone="emerald",
+                    tone="blue",
                 )
             else:
                 st.success(
@@ -1959,11 +1932,7 @@ with tab_import:
                         )
                         st.rerun()
 
-    # Always-accessible Dataset Reset & Backup Controls
-    render_section_header(
-        eyebrow="Safety & Recovery",
-        title="Dataset Reset & Backup Controls",
-    )
+    render_section_header(title="Dataset Reset & Backup Controls")
     ctrl_col1, ctrl_col2 = st.columns(2, gap="medium")
 
     with ctrl_col1:
@@ -2015,7 +1984,7 @@ with tab_import:
 
 
 # -----------------------------------------
-# EDITORIAL FOOTER
+# FOOTER
 # -----------------------------------------
 
 render_footer(coverage_start_full, coverage_end_full)
