@@ -2,9 +2,24 @@
 
 from __future__ import annotations
 
+import importlib
+from pathlib import Path
+
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+
+import analytics as _analytics_mod
+import ui_components as _ui_components_mod
+
+# Ensure Streamlit Cloud hot-reloads pick up updated local helper modules
+for _local_mod in (_analytics_mod, _ui_components_mod):
+    _mod_path = getattr(_local_mod, "__file__", None)
+    if _mod_path and Path(_mod_path).exists():
+        _mtime = Path(_mod_path).stat().st_mtime
+        if getattr(_local_mod, "_loaded_mtime", None) != _mtime:
+            importlib.reload(_local_mod)
+            _local_mod._loaded_mtime = _mtime
 
 from analytics import (
     DEFAULT_WEIGHTS,
