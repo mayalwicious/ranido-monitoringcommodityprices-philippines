@@ -1136,23 +1136,71 @@ div[data-testid="stDataFrame"] {
     color: var(--ink-muted);
 }
 
-/* Responsive Breakpoints */
+/* Responsive Breakpoints (Tablet & Mobile Polish) */
 @media (max-width: 1024px) {
     .pulse-grid, .kpi-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+    .block-container {
+        padding-left: 1.25rem !important;
+        padding-right: 1.25rem !important;
+    }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 768px) {
+    div[data-baseweb="tab-list"] {
+        overflow-x: auto !important;
+        flex-wrap: nowrap !important;
+        -webkit-overflow-scrolling: touch;
+        gap: 0.15rem;
+    }
+    button[data-baseweb="tab"] {
+        white-space: nowrap !important;
+        flex-shrink: 0 !important;
+        padding: 0.5rem 0.78rem !important;
+        font-size: 0.82rem !important;
+    }
+    .page-header {
+        gap: 0.65rem;
+        padding-bottom: 0.75rem;
+    }
+    .commodity-bar {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.5rem;
+    }
+    .kpi-value {
+        font-size: 1.32rem;
+    }
+}
+
+@media (max-width: 540px) {
     .block-container {
-        padding-left: 1rem !important;
-        padding-right: 1rem !important;
+        padding-top: 2.25rem !important;
+        padding-left: 0.85rem !important;
+        padding-right: 0.85rem !important;
     }
     .pulse-grid, .kpi-grid {
         grid-template-columns: 1fr;
+        gap: 0.65rem;
+    }
+    .kpi-card, .pulse-item, .card-panel {
+        padding: 0.9rem 1rem;
     }
     .page-header-title,
     div[data-testid="stMarkdownContainer"] h1.page-header-title {
-        font-size: 1.3rem !important;
+        font-size: 1.28rem !important;
+    }
+    .page-header-sub {
+        font-size: 0.8rem;
+    }
+    .meta-pill {
+        font-size: 0.69rem;
+        padding: 0.24rem 0.56rem;
+    }
+    .app-footer {
+        flex-direction: column;
+        align-items: flex-start;
     }
 }
+

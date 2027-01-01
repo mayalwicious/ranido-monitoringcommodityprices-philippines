@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 import streamlit as st
 
 import analytics as _analytics_mod
@@ -26,12 +27,21 @@ from analytics import (
     MONTH_NAMES,
     ForecastSuite,
     build_executive_brief_markdown,
+    build_executive_report_html,
     compute_basket_index,
+    compute_category_summary,
+    compute_commodity_sparklines,
     compute_forecast_suite,
+    compute_palengke_budget,
+    compute_price_correlation,
     compute_priority_table,
     compute_seasonality,
     detect_price_anomalies,
+    evaluate_srp_watchlist,
     format_php,
+    get_category,
+    get_default_palengke_quantities,
+    get_default_srp_targets,
     get_unit_label,
     normalize_weights,
 )
@@ -50,6 +60,7 @@ from ui_components import (
     FONT_FAMILY,
     PALETTE,
     apply_saas_chart_theme,
+    inject_motion_pause,
     inject_styles,
     priority_tier,
     render_callout,
@@ -997,6 +1008,273 @@ def _build_priority_matrix_chart(
     return fig
 
 
+def _build_small_multiples_chart(
+    prices_df: pd.DataFrame,
+    priorities_df: pd.DataFrame,
+    start_date,
+    end_date,
+) -> go.Figure | None:
+    """Build a compact 3-column small-multiples sparkline grid across all commodities."""
+    if priorities_df.empty:
+        comm_order = sorted(prices_df["Commodity"].unique())
+        score_map: dict[str, float] = {}
+    else:
+        comm_order = priorities_df.sort_values("Priority Rank")["Commodity"].tolist()
+        score_map = {
+            str(r["Commodity"]): float(r["Monitoring Priority Score"])
+            for _, r in priorities_df.iterrows()
+        }
+
+    if not comm_order:
+        return None
+
+    cols = 3
+    rows = (len(comm_order) + cols - 1) // cols
+
+    titles = []
+    series_map = {}
+    for comm in comm_order:
+        sub = prices_df[
+            (prices_df["Commodity"] == comm)
+            & (prices_df["Period"] >= pd.Timestamp(start_date))
+            & (prices_df["Period"] <= pd.Timestamp(end_date))
+        ].dropna(subset=["Retail Price"]).sort_values("Period")
+        series_map[comm] = sub
+        if not sub.empty:
+            p0 = float(sub.iloc[0]["Retail Price"])
+            p1 = float(sub.iloc[-1]["Retail Price"])
+            pct = ((p1 - p0) / p0) * 100.0 if p0 > 0 else 0.0
+            titles.append(f"<b>{_short_commodity_label(comm)}</b> · ₱{p1:,.2f} ({pct:+.1f}%)")
+        else:
+            titles.append(f"<b>{_short_commodity_label(comm)}</b>")
+
+    fig = make_subplots(
+        rows=rows,
+        cols=cols,
+        subplot_titles=titles,
+        horizontal_spacing=0.07,
+        vertical_spacing=max(0.11, 0.34 / max(rows, 1)),
+    )
+
+    for idx, comm in enumerate(comm_order):
+        r = idx // cols + 1
+        c = idx % cols + 1
+        sub = series_map[comm]
+        if sub.empty:
+            continue
+        tier_col = priority_tier(score_map.get(comm))[2]
+        fill_col = (
+            "rgba(251, 113, 133, 0.14)"
+            if tier_col == PALETTE["rose"]
+            else ("rgba(251, 191, 36, 0.14)" if tier_col == PALETTE["amber"] else "rgba(52, 211, 153, 0.14)")
+        )
+        fig.add_trace(
+            go.Scatter(
+                x=sub["Period"],
+                y=sub["Retail Price"],
+                mode="lines",
+                name=comm,
+                showlegend=False,
+                line=dict(color=tier_col, width=2.0),
+                fill="tozeroy",
+                fillcolor=fill_col,
+                hovertemplate=f"<b>{comm}</b><br>%{{x|%b %Y}}: ₱%{{y:,.2f}}<extra></extra>",
+            ),
+            row=r,
+            col=c,
+        )
+
+    apply_saas_chart_theme(
+        fig,
+        title="All-Commodities Price Trajectories at a Glance",
+        height=max(320, rows * 165 + 75),
+        show_legend=False,
+        margin=dict(l=48, r=24, t=84, b=36),
+    )
+    fig.update_layout(hovermode="closest")
+    fig.update_annotations(font=dict(family=FONT_FAMILY, size=11.5, color=PALETTE["ink_primary"]))
+    fig.update_xaxes(showgrid=False, tickfont=dict(size=9.5, color=PALETTE["ink_muted"]), nticks=4)
+    fig.update_yaxes(showgrid=True, gridcolor=PALETTE["grid"], tickprefix="₱", tickfont=dict(size=9.5, color=PALETTE["ink_muted"]), nticks=3)
+    return fig
+
+
+def _build_correlation_heatmap(corr_df: pd.DataFrame) -> go.Figure:
+    short_labels = [_short_commodity_label(c) for c in corr_df.columns]
+    z_vals = corr_df.values
+    text_vals = [[f"{v:.2f}" if pd.notna(v) else "" for v in row] for row in z_vals]
+
+    fig = go.Figure(
+        data=go.Heatmap(
+            z=z_vals,
+            x=short_labels,
+            y=short_labels,
+            zmin=-1.0,
+            zmax=1.0,
+            text=text_vals,
+            texttemplate="%{text}",
+            textfont=dict(family=FONT_FAMILY, size=10, color="#F4FAF6"),
+            colorscale=[
+                [0.0, "#E11D48"],
+                [0.25, "#7F1D1D"],
+                [0.5, "#07140E"],
+                [0.75, "#15803D"],
+                [1.0, "#22C55E"],
+            ],
+            hovertemplate="<b>%{y} vs. %{x}</b><br>Pearson r: %{z:.2f}<extra></extra>",
+            colorbar=dict(
+                title=dict(text="r", font=dict(family=FONT_FAMILY, size=11, color=PALETTE["ink_muted"])),
+                thickness=12,
+                len=0.85,
+                tickfont=dict(family=FONT_FAMILY, size=10.5, color=PALETTE["ink_muted"]),
+            ),
+        )
+    )
+
+    apply_saas_chart_theme(
+        fig,
+        title="Commodity Price Co-Movement (Pearson Correlation Matrix)",
+        xaxis_title="",
+        yaxis_title="",
+        height=max(420, len(short_labels) * 34 + 120),
+        show_legend=False,
+        margin=dict(l=90, r=36, t=68, b=78),
+    )
+    fig.update_layout(hovermode="closest")
+    fig.update_yaxes(autorange="reversed", showgrid=False, automargin=True)
+    fig.update_xaxes(showgrid=False, tickangle=-35, automargin=True)
+    return fig
+
+
+def _build_palengke_trajectory_chart(history_df: pd.DataFrame, period_mode: str) -> go.Figure:
+    col = "Weekly Cost" if period_mode == "Weekly (₱/wk)" else "Monthly Cost"
+    fig = go.Figure(
+        data=[
+            go.Scatter(
+                x=history_df["Period"],
+                y=history_df[col],
+                mode="lines+markers",
+                name=period_mode,
+                line=dict(color=PALETTE["blue"], width=2.6),
+                marker=dict(size=4.5, color=PALETTE["blue"]),
+                fill="tozeroy",
+                fillcolor=PALETTE["blue_fill"],
+                hovertemplate=f"<b>%{{x|%b %Y}}</b><br>{col}: ₱%{{y:,.2f}}<extra></extra>",
+            )
+        ]
+    )
+    apply_saas_chart_theme(
+        fig,
+        title=f"Custom Household Palengke Cost ({period_mode})",
+        xaxis_title="Month",
+        yaxis_title=f"{col} (₱)",
+        height=370,
+        show_legend=False,
+        margin=dict(l=82, r=28, t=68, b=58),
+    )
+    fig.update_yaxes(tickprefix="₱")
+    return fig
+
+
+def _build_palengke_drivers_chart(breakdown_df: pd.DataFrame) -> go.Figure:
+    ordered = breakdown_df.sort_values("Monthly Impact (₱)", ascending=True)
+    vals = ordered["Monthly Impact (₱)"].astype(float)
+    colors = [
+        PALETTE["rose"] if v > 0 else PALETTE["emerald"]
+        for v in vals
+    ]
+    labels = [_short_commodity_label(c) for c in ordered["Commodity"]]
+    min_v = float(vals.min()) if not vals.empty else 0.0
+    max_v = float(vals.max()) if not vals.empty else 100.0
+    x_lo = min(0.0, min_v) - max(abs(min_v) * 0.75, 110.0) if min_v < 0 else -15.0
+    x_hi = max(max_v * 1.24, 50.0)
+
+    fig = go.Figure(
+        data=[
+            go.Bar(
+                x=vals,
+                y=labels,
+                orientation="h",
+                marker=dict(color=colors, cornerradius=4),
+                text=[f"₱{v:+,.0f}" for v in vals],
+                textposition="outside",
+                cliponaxis=False,
+                textfont=dict(family=FONT_FAMILY, size=11, color=PALETTE["ink_primary"]),
+                hovertemplate="<b>%{y}</b><br>Monthly Cost Impact: ₱%{x:+,.2f}/mo<extra></extra>",
+            )
+        ]
+    )
+    fig.add_vline(x=0, line_color=PALETTE["axis_line"], line_width=1.2)
+    apply_saas_chart_theme(
+        fig,
+        title="Monthly Budget Impact by Staple (₱/mo)",
+        xaxis_title="Extra Cost vs. Start of Period (₱/mo)",
+        yaxis_title="",
+        height=370,
+        show_legend=False,
+        margin=dict(l=24, r=42, t=68, b=58),
+    )
+    fig.update_xaxes(range=[x_lo, x_hi], tickprefix="₱", showgrid=True, gridcolor=PALETTE["grid"])
+    fig.update_yaxes(showgrid=False, automargin=True, ticksuffix="  ")
+    return fig
+
+
+def _build_srp_comparison_chart(srp_df: pd.DataFrame) -> go.Figure:
+    ordered = srp_df.sort_values("Gap (%)", ascending=True)
+    status_color = {
+        "Breached": PALETTE["rose"],
+        "Near Ceiling": PALETTE["amber"],
+        "Within Target": PALETTE["emerald"],
+    }
+    colors = [status_color.get(s, PALETTE["blue"]) for s in ordered["Status"]]
+    short_names = [_short_commodity_label(c) for c in ordered["Commodity"]]
+
+    fig = go.Figure()
+    fig.add_trace(
+        go.Bar(
+            x=ordered["Latest Price (₱)"],
+            y=short_names,
+            orientation="h",
+            name="Latest PSA Price",
+            marker=dict(color=colors, cornerradius=4, opacity=0.88),
+            text=[f"₱{p:,.1f}" for p in ordered["Latest Price (₱)"]],
+            textposition="outside",
+            cliponaxis=False,
+            textfont=dict(family=FONT_FAMILY, size=11, color=PALETTE["ink_primary"]),
+            hovertemplate="<b>%{y}</b><br>Latest Price: ₱%{x:,.2f}<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=ordered["Target Ceiling (₱)"],
+            y=short_names,
+            mode="markers",
+            name="Target Ceiling (SRP)",
+            marker=dict(
+                symbol="line-ns-open",
+                size=14,
+                line=dict(color="#F4FAF6", width=2.5),
+            ),
+            hovertemplate="<b>%{y}</b><br>Target Ceiling: ₱%{x:,.2f}<extra></extra>",
+        )
+    )
+
+    max_x = float(max(ordered["Latest Price (₱)"].max(), ordered["Target Ceiling (₱)"].max())) * 1.18
+    apply_saas_chart_theme(
+        fig,
+        title="Latest PSA Retail Price vs. Custom Target Ceiling",
+        xaxis_title="Retail Price (₱/kg)",
+        yaxis_title="",
+        height=max(390, len(ordered) * 34 + 100),
+        show_legend=True,
+        margin=dict(l=24, r=60, t=92, b=58),
+        legend_x=0.0,
+        legend_xanchor="left",
+    )
+    fig.update_xaxes(range=[0, max_x], tickprefix="₱", showgrid=True, gridcolor=PALETTE["grid"])
+    fig.update_yaxes(showgrid=False, automargin=True, ticksuffix="  ")
+    return fig
+
+
 # -----------------------------------------
 # SIDEBAR CONTROLS & SIMULATION SCENARIO
 # -----------------------------------------
@@ -1169,6 +1447,15 @@ render_sidebar_status(
     coverage_end=coverage_end,
 )
 
+st.sidebar.write("")
+animate_smoke = st.sidebar.toggle(
+    "Animate Smoke Background",
+    value=True,
+    key="toggle_animate_smoke",
+    help="Pause background smoke animation to save battery on phones or low-power devices.",
+)
+inject_motion_pause(animate_smoke)
+
 if preview_active:
     st.sidebar.write("")
     if st.sidebar.button("Reset Session Preview", key="sidebar_reset_preview", width="stretch"):
@@ -1201,6 +1488,8 @@ basket_df, basket_meta = compute_basket_index(
     start_date=start_date if valid_date_selection else None,
     end_date=end_date if valid_date_selection else None,
 )
+
+category_summary_df = compute_category_summary(priorities)
 
 filtered = pd.DataFrame()
 if valid_date_selection:
@@ -1253,11 +1542,12 @@ if is_custom_scenario:
 # NAVIGATION TABS
 # -----------------------------------------
 
-tab_overview, tab_forecast, tab_rankings, tab_import = st.tabs(
+tab_overview, tab_forecast, tab_rankings, tab_palengke, tab_import = st.tabs(
     [
         "Commodity Overview",
         "Forecast & Backtesting",
         "Market Rankings",
+        "Palengke & Watchlist",
         "CSV Import & Audit",
     ]
 )
@@ -1709,17 +1999,156 @@ with tab_rankings:
         _build_market_pulse_cards(priorities, prices, len(recent_spikes_df))
     )
 
-    # Household Food Basket Index
+    # Food Group Category Breakdown
+    if not category_summary_df.empty:
+        render_section_header(
+            title="Food Group Category Inflation",
+            subtitle="Average monitoring priority and cumulative price change across Philippine market food groups.",
+            tight=True,
+        )
+        cat_cards = []
+        for _, crow in category_summary_df.head(4).iterrows():
+            chg = float(crow["Avg Overall Change (%)"])
+            cat_cards.append(
+                {
+                    "label": f"{crow['Category']} ({int(crow['Items'])} item{'s' if int(crow['Items']) != 1 else ''})",
+                    "value": f"{chg:+.1f}%",
+                    "delta": f"Avg {float(crow['Avg Priority Score']):.1f}",
+                    "delta_tone": "up" if chg >= 40 else ("ochre" if chg >= 20 else "down"),
+                    "foot": f"Top watch: {_short_commodity_label(str(crow['Top Priority Item']))}",
+                }
+            )
+        render_kpi_row(cat_cards, cols=len(cat_cards))
+
+    # All-Commodities Monitoring Priority Ranking + Sparklines + Small-Multiples
+    rank_head_col, rank_ctrl_col = st.columns([2.4, 1.6], vertical_alignment="bottom")
+    with rank_head_col:
+        render_section_header(
+            title="All Commodities: Monitoring Priority Ranking",
+            subtitle=(
+                f"Relative urgency across the PSA basket ({priority_window_desc}). "
+                f"Highlighted: {selected_commodity}."
+            ),
+        )
+    with rank_ctrl_col:
+        cat_options = ["All Categories"] + sorted(
+            {get_category(c) for c in priorities["Commodity"].tolist()}
+        ) if not priorities.empty else ["All Categories"]
+        selected_category_filter = st.selectbox(
+            "Filter by Food Group",
+            options=cat_options,
+            index=0,
+            key="ranking_category_filter",
+        )
+
+    if not priorities.empty:
+        filtered_priorities = (
+            priorities.copy()
+            if selected_category_filter == "All Categories"
+            else priorities[
+                priorities["Commodity"].apply(get_category) == selected_category_filter
+            ].copy()
+        )
+
+        if not filtered_priorities.empty:
+            rank_col, matrix_col = st.columns([1.18, 1.0], gap="medium")
+            with rank_col:
+                ranking_fig = _build_ranking_chart(filtered_priorities, selected_commodity)
+                st.plotly_chart(ranking_fig, width="stretch", theme=None, config=PLOTLY_CONFIG)
+            with matrix_col:
+                matrix_fig = _build_priority_matrix_chart(filtered_priorities, selected_commodity)
+                if matrix_fig is not None:
+                    st.plotly_chart(matrix_fig, width="stretch", theme=None, config=PLOTLY_CONFIG)
+
+            # Inline Sparklines inside Priority Standings Table
+            spark_map, latest_p_map = compute_commodity_sparklines(
+                prices,
+                start_date=start_date if valid_date_selection else None,
+                end_date=end_date if valid_date_selection else None,
+            )
+
+            standings = filtered_priorities.copy()
+            standings["Category"] = standings["Commodity"].apply(get_category)
+            standings["Monitoring Tier"] = standings["Monitoring Priority Score"].apply(
+                lambda s: priority_tier(float(s))[0]
+            )
+            standings["Latest Price (₱)"] = standings["Commodity"].map(latest_p_map)
+            standings["Price Trend"] = standings["Commodity"].map(
+                lambda c: spark_map.get(str(c), [])
+            )
+            if "Rank Shift" in standings.columns:
+                standings["vs Baseline"] = standings["Rank Shift"].apply(
+                    lambda d: f"↑{d}" if d > 0 else (f"↓{abs(d)}" if d < 0 else "—")
+                )
+
+            preferred_cols = [
+                "Priority Rank",
+                "Commodity",
+                "Category",
+                "Monitoring Tier",
+                "Monitoring Priority Score",
+                *(["vs Baseline"] if is_custom_scenario and "vs Baseline" in standings.columns else []),
+                "Latest Price (₱)",
+                "Price Trend",
+                "Overall Price Change (%)",
+                "Recent 3-Month Change (%)",
+                "Price Variability CV (%)",
+            ]
+            display_cols = [c for c in preferred_cols if c in standings.columns]
+
+            st.dataframe(
+                standings[display_cols],
+                width="stretch",
+                hide_index=True,
+                column_config={
+                    "Priority Rank": st.column_config.NumberColumn("Rank", format="#%d", width="small"),
+                    "Monitoring Priority Score": st.column_config.ProgressColumn(
+                        "Priority Score",
+                        min_value=0,
+                        max_value=100,
+                        format="%.2f",
+                    ),
+                    "Latest Price (₱)": st.column_config.NumberColumn("Latest (₱)", format="₱%.2f"),
+                    "Price Trend": st.column_config.LineChartColumn(
+                        "Trend",
+                        help="Retail price trajectory across your selected window",
+                        width="medium",
+                    ),
+                    "Overall Price Change (%)": st.column_config.NumberColumn(
+                        "Overall", format="%+.2f%%"
+                    ),
+                    "Recent 3-Month Change (%)": st.column_config.NumberColumn(
+                        "Recent 3M", format="%+.2f%%"
+                    ),
+                    "Price Variability CV (%)": st.column_config.NumberColumn(
+                        "CV", format="%.2f%%"
+                    ),
+                },
+            )
+
+            # Expandable All-Commodities Mini-Trends Grid
+            with st.expander("View All-Commodities Mini-Trend Grid (Small Multiples)", expanded=False):
+                sm_fig = _build_small_multiples_chart(
+                    prices_df=prices,
+                    priorities_df=filtered_priorities,
+                    start_date=start_date,
+                    end_date=end_date,
+                )
+                if sm_fig is not None:
+                    st.plotly_chart(sm_fig, width="stretch", theme=None, config=PLOTLY_CONFIG)
+    else:
+        st.info("No priority rankings available for the current dataset.")
+
+    # Household Food Basket Index (Equal-Unit 1 kg Macro Index)
     if not basket_df.empty and basket_meta:
         bk_head_col, bk_mode_col = st.columns([2.6, 1.4], vertical_alignment="bottom")
         with bk_head_col:
             render_section_header(
-                title="Household Food Basket Index",
+                title="Equal-Unit Household Food Basket Index",
                 subtitle=(
-                    f"Aggregate cost of buying 1 unit (1 kg) of all {basket_meta['commodity_count']} "
+                    f"Aggregate cost of buying 1 kg of all {basket_meta['commodity_count']} "
                     f"monitored staples across common complete months ({basket_meta['start_period']} – {basket_meta['end_period']})."
                 ),
-                tight=True,
             )
         with bk_mode_col:
             basket_mode = st.radio(
@@ -1755,7 +2184,7 @@ with tab_rankings:
                         "up" if (yoy_val is not None and yoy_val > 3.0)
                         else ("down" if (yoy_val is not None and yoy_val < 0) else "neutral")
                     ),
-                    "foot": f"Compared to same month prior year",
+                    "foot": "Compared to same month prior year",
                 },
             ],
             cols=3,
@@ -1768,75 +2197,390 @@ with tab_rankings:
             config=PLOTLY_CONFIG,
         )
 
-    # All-Commodities Monitoring Priority Ranking
+    # Commodity Price Correlation Matrix
+    corr_df = compute_price_correlation(
+        prices,
+        start_date=start_date if valid_date_selection else None,
+        end_date=end_date if valid_date_selection else None,
+    )
+    if not corr_df.empty:
+        render_section_header(
+            title="Commodity Price Co-Movement & Correlation",
+            subtitle="Pairwise Pearson correlation (r) showing which food commodities rise and fall together across the selected window.",
+        )
+        st.plotly_chart(
+            _build_correlation_heatmap(corr_df),
+            width="stretch",
+            theme=None,
+            config=PLOTLY_CONFIG,
+        )
+
+    # Filtered Price Records & Export Reports
     render_section_header(
-        title="All Commodities: Monitoring Priority Ranking",
-        subtitle=(
-            f"Relative urgency across the PSA basket ({priority_window_desc}). "
-            f"Currently selected: {selected_commodity}."
-        ),
+        title=f"Filtered Price Records & Reports — {selected_commodity}",
+        subtitle="Inspect national monthly observations or export CSV datasets, Markdown Brief, and Print-Ready HTML/PDF Report.",
     )
 
-    if not priorities.empty:
-        rank_col, matrix_col = st.columns([1.18, 1.0], gap="medium")
-        with rank_col:
-            ranking_fig = _build_ranking_chart(priorities, selected_commodity)
-            st.plotly_chart(ranking_fig, width="stretch", theme=None, config=PLOTLY_CONFIG)
-        with matrix_col:
-            matrix_fig = _build_priority_matrix_chart(priorities, selected_commodity)
-            if matrix_fig is not None:
-                st.plotly_chart(matrix_fig, width="stretch", theme=None, config=PLOTLY_CONFIG)
-
-        standings = priorities.copy()
-        standings["Monitoring Tier"] = standings["Monitoring Priority Score"].apply(
-            lambda s: priority_tier(float(s))[0]
-        )
-        if "Rank Shift" in standings.columns:
-            standings["vs Baseline"] = standings["Rank Shift"].apply(
-                lambda d: f"↑{d}" if d > 0 else (f"↓{abs(d)}" if d < 0 else "—")
-            )
-
-        preferred_cols = [
-            "Priority Rank",
-            "Commodity",
-            "Monitoring Tier",
-            "Monitoring Priority Score",
-            *(["vs Baseline"] if is_custom_scenario and "vs Baseline" in standings.columns else []),
-            "Overall Price Change (%)",
-            "Recent 3-Month Change (%)",
-            "Price Variability CV (%)",
-        ]
-        display_cols = [c for c in preferred_cols if c in standings.columns]
+    if valid_date_selection and not filtered.empty:
+        display_data = filtered[
+            ["Geolocation", "Commodity", "Period", "Retail Price"]
+        ].copy()
+        display_data["Period"] = display_data["Period"].dt.strftime("%B %Y")
 
         st.dataframe(
-            standings[display_cols],
+            display_data,
             width="stretch",
             hide_index=True,
             column_config={
-                "Priority Rank": st.column_config.NumberColumn("Rank", format="#%d", width="small"),
-                "Monitoring Priority Score": st.column_config.ProgressColumn(
-                    "Priority Score",
-                    min_value=0,
-                    max_value=100,
-                    format="%.2f",
-                ),
-                "Overall Price Change (%)": st.column_config.NumberColumn(
-                    "Overall Change", format="%+.2f%%"
-                ),
-                "Recent 3-Month Change (%)": st.column_config.NumberColumn(
-                    "Recent 3M", format="%+.2f%%"
-                ),
-                "Price Variability CV (%)": st.column_config.NumberColumn(
-                    "Volatility (CV)", format="%.2f%%"
+                "Retail Price": st.column_config.NumberColumn(
+                    f"Retail Price ({get_unit_label(selected_commodity)})", format="₱%.2f"
                 ),
             },
         )
-    else:
-        st.info("No priority rankings available for the current dataset.")
 
-    # Early-Warning Price Spike Alerts Feed
+        brief_md = build_executive_brief_markdown(
+            priorities_df=priorities,
+            prices_df=prices,
+            anomalies_df=anomalies_all,
+            basket_meta=basket_meta,
+            weights=active_weights_raw,
+            window_desc=priority_window_desc,
+            preview_active=preview_active,
+        )
+        report_html = build_executive_report_html(
+            priorities_df=priorities,
+            prices_df=prices,
+            anomalies_df=anomalies_all,
+            basket_meta=basket_meta,
+            category_df=category_summary_df,
+            weights=active_weights_raw,
+            window_desc=priority_window_desc,
+            preview_active=preview_active,
+        )
+
+        dl_col1, dl_col2, dl_col3, dl_col4 = st.columns(4)
+        with dl_col1:
+            st.download_button(
+                label="Filtered Records (CSV)",
+                data=filtered.to_csv(index=False).encode("utf-8"),
+                file_name=f"{selected_commodity}_price_records.csv",
+                mime="text/csv",
+                width="stretch",
+            )
+        with dl_col2:
+            st.download_button(
+                label="Priority Rankings (CSV)",
+                data=priorities.to_csv(index=False).encode("utf-8"),
+                file_name="commodity_priority_rankings.csv",
+                mime="text/csv",
+                width="stretch",
+            )
+        with dl_col3:
+            st.download_button(
+                label="Executive Brief (.md)",
+                data=brief_md.encode("utf-8"),
+                file_name="ph_food_price_executive_brief.md",
+                mime="text/markdown",
+                width="stretch",
+            )
+        with dl_col4:
+            st.download_button(
+                label="Print Report (HTML/PDF)",
+                data=report_html.encode("utf-8"),
+                file_name="ph_food_price_executive_report.html",
+                mime="text/html",
+                type="primary",
+                width="stretch",
+                help="Open in any browser and press Ctrl+P (or click Print / Save PDF) for a clean PDF handout.",
+            )
+    else:
+        st.info("Adjust your sidebar date selection to view and download filtered price records.")
+
+    # Methodology & About
+    render_section_header(title="Methodology & Documentation")
+
+    doc_col1, doc_col2 = st.columns(2, gap="medium")
+    with doc_col1:
+        with st.expander("Methodology and Data Limitations", expanded=False):
+            st.markdown(
+                """
+                **Data source:** Philippine Statistics Authority (PSA) national retail price datasets (`₱/kg` for baseline agricultural commodities).
+
+                **Priority formula (default weights, customizable via What-If sliders):**
+                - Overall price increase: **40%**
+                - Recent three-month price increase: **30%**
+                - Price variability (CV): **30%**
+
+                Negative price changes are clipped at zero before min–max normalization (0–100). You can switch between the common **Baseline Window** and your **Selected Period** in the sidebar.
+
+                **Spike / Anomaly Detection:** Flags months with a month-over-month jump at or above the configured threshold (default 15%), or a price ≥ 2.0 standard deviations above its prior 6-month rolling average (with ≥ 5% MoM increase).
+
+                **Forecasting Models:** Compares 3-Month Simple Moving Average (`3M SMA`), Exponential Smoothing (`EWMA`, span=3), and 12-Month Seasonal Naive (`Seasonal 12M`) using 1-month-ahead backtesting (MAE, MAPE, RMSE) with shaded `± MAE` ribbons.
+
+                **Limitations:**
+                - Data represent national-level PSA averages, not city- or regional-level market prices.
+                - Bangus has no November 2026 observation in the baseline dataset.
+                - Priority scores, spike alerts, SRP thresholds, and statistical forecasts support human decision-making and are not official government classifications.
+                """
+            )
+
+    with doc_col2:
+        with st.expander("About This Decision Support System", expanded=False):
+            st.markdown(
+                """
+                **Project Overview**
+
+                The Philippine Food Commodity Price Monitoring DSS is an academic decision-support application designed to monitor national retail food prices, simulate household palengke budget impacts, track SRP ceilings and abnormal spikes, compare seasonal and co-movement patterns, evaluate short-term forecasts, and reconcile external PSA CSV datasets.
+
+                **Key Capabilities**
+                - Live What-If priority weight simulation & window switching
+                - Food group category breakdown, inline sparklines & correlation matrix
+                - Filipino Household "Palengke Basket" budget & wage-share simulator
+                - Custom SRP Price Ceiling Watchlist + automated price spike alerts
+                - Multi-model 1-month-ahead forecast comparison with `± MAE` bands
+                - Auto-detecting PSA CSV importer + Print-Ready HTML/PDF Executive Report
+                """
+            )
+
+
+# =========================================
+# TAB 4: PALENGKE BUDGET & SRP WATCHLIST
+# =========================================
+
+with tab_palengke:
+    # Section 1: Filipino Household "Palengke Basket" Budget Calculator
     render_section_header(
-        title="Automated Price Spike Alerts",
+        title='Filipino Household "Palengke Basket" Budget Simulator',
+        subtitle=(
+            "Customize weekly household quantities (kg/week) to calculate real family grocery cost "
+            "changes, extra pesos needed per month, and share of a benchmark monthly wage."
+        ),
+        tight=True,
+    )
+
+    default_palengke = get_default_palengke_quantities(commodities)
+    if (
+        "palengke_quantities" not in st.session_state
+        or set(st.session_state["palengke_quantities"].keys()) != set(commodities)
+    ):
+        st.session_state["palengke_quantities"] = default_palengke.copy()
+
+    if "palengke_daily_wage" not in st.session_state:
+        st.session_state["palengke_daily_wage"] = 645.0
+
+    pal_ctrl1, pal_ctrl2, pal_ctrl3 = st.columns([1.6, 1.4, 1.0], vertical_alignment="bottom")
+    with pal_ctrl1:
+        daily_wage = st.number_input(
+            "Daily Wage Benchmark (₱/day, ×22 workdays/mo)",
+            min_value=200.0,
+            max_value=5000.0,
+            step=15.0,
+            key="palengke_daily_wage",
+            help="Default ₱645/day reflects the NCR non-agriculture daily minimum wage benchmark.",
+        )
+    with pal_ctrl2:
+        pal_period_mode = st.radio(
+            "Chart Cost View",
+            options=["Monthly (₱/mo)", "Weekly (₱/wk)"],
+            horizontal=True,
+            key="palengke_period_mode",
+        )
+    with pal_ctrl3:
+        if st.button("Reset Typical Household", key="reset_palengke_btn", width="stretch"):
+            st.session_state["palengke_quantities"] = default_palengke.copy()
+            st.session_state["palengke_daily_wage"] = 645.0
+            st.rerun()
+
+    with st.expander("Customize Weekly Palengke Quantities (kg/week)", expanded=False):
+        st.caption("Edit the `Qty (kg/wk)` column directly (set 0 to exclude an item). Charts and KPIs update live.")
+        qty_editor_df = pd.DataFrame(
+            [
+                {
+                    "Commodity": c,
+                    "Category": get_category(c),
+                    "Qty (kg/wk)": float(st.session_state["palengke_quantities"].get(c, 0.5)),
+                }
+                for c in commodities
+            ]
+        )
+        edited_qty_df = st.data_editor(
+            qty_editor_df,
+            width="stretch",
+            hide_index=True,
+            disabled=["Commodity", "Category"],
+            column_config={
+                "Qty (kg/wk)": st.column_config.NumberColumn(
+                    "Qty (kg/wk)",
+                    min_value=0.0,
+                    max_value=50.0,
+                    step=0.25,
+                    format="%.2f",
+                )
+            },
+            key="palengke_qty_editor",
+        )
+        active_palengke_qty = {
+            str(r["Commodity"]): float(r["Qty (kg/wk)"])
+            for _, r in edited_qty_df.iterrows()
+        }
+        st.session_state["palengke_quantities"] = active_palengke_qty
+
+    pal_hist, pal_breakdown, pal_summary = compute_palengke_budget(
+        prices_df=prices,
+        quantities=st.session_state["palengke_quantities"],
+        start_date=start_date if valid_date_selection else None,
+        end_date=end_date if valid_date_selection else None,
+        daily_min_wage=float(daily_wage),
+    )
+
+    if pal_summary:
+        render_kpi_row(
+            [
+                {
+                    "label": f"Weekly Palengke Cost ({pal_summary['end_period']})",
+                    "value": format_php(pal_summary["latest_weekly"]),
+                    "delta": f"{pal_summary['pct_change']:+.1f}%",
+                    "delta_tone": "up" if pal_summary["weekly_diff"] > 0 else "down",
+                    "foot": f"{pal_summary['total_kg_week']:.1f} kg/wk · From {format_php(pal_summary['start_weekly'])} ({pal_summary['start_period']})",
+                },
+                {
+                    "label": "Estimated Monthly Food Spend",
+                    "value": format_php(pal_summary["latest_monthly"]),
+                    "delta": "×4.33 weeks",
+                    "delta_tone": "neutral",
+                    "foot": f"Was {format_php(pal_summary['start_monthly'])} in {pal_summary['start_period']}",
+                },
+                {
+                    "label": "Extra Budget Needed / Month",
+                    "value": f"₱{pal_summary['extra_monthly']:+,.2f}",
+                    "delta": f"Top: {_short_commodity_label(pal_summary['top_driver'])}",
+                    "delta_tone": "up" if pal_summary["extra_monthly"] > 0 else "down",
+                    "foot": f"Top driver added ₱{pal_summary['top_driver_impact']:+,.0f}/mo",
+                },
+                {
+                    "label": "Share of Monthly Wage",
+                    "value": f"{pal_summary['wage_share_pct']:.1f}%",
+                    "delta": f"vs ₱{pal_summary['monthly_wage']:,.0f}/mo",
+                    "delta_tone": "up" if pal_summary["wage_share_pct"] >= 40 else ("ochre" if pal_summary["wage_share_pct"] >= 28 else "down"),
+                    "foot": f"Based on ₱{pal_summary['daily_min_wage']:,.0f}/day × 22 days",
+                },
+            ],
+            cols=4,
+        )
+
+        pal_ch1, pal_ch2 = st.columns([1.1, 1.0], gap="medium")
+        with pal_ch1:
+            st.plotly_chart(
+                _build_palengke_trajectory_chart(pal_hist, pal_period_mode),
+                width="stretch",
+                theme=None,
+                config=PLOTLY_CONFIG,
+            )
+        with pal_ch2:
+            st.plotly_chart(
+                _build_palengke_drivers_chart(pal_breakdown),
+                width="stretch",
+                theme=None,
+                config=PLOTLY_CONFIG,
+            )
+    else:
+        st.info("Set at least one commodity quantity above 0 kg/week to simulate a household Palengke budget.")
+
+    # Section 2: Custom Price Ceiling / SRP Watchlist Tracker
+    srp_head_col, srp_btn_col = st.columns([3.0, 1.0], vertical_alignment="bottom")
+    with srp_head_col:
+        render_section_header(
+            title="Custom Price Ceiling / SRP Watchlist Tracker",
+            subtitle="Set target watch ceilings (₱/kg) similar to DA SRP levels to spot breached or near-ceiling staples immediately.",
+        )
+    with srp_btn_col:
+        default_srp = get_default_srp_targets(prices)
+        if (
+            "srp_targets" not in st.session_state
+            or set(st.session_state["srp_targets"].keys()) != set(default_srp.keys())
+        ):
+            st.session_state["srp_targets"] = default_srp.copy()
+
+        if st.button("Reset Default Ceilings", key="reset_srp_btn", width="stretch"):
+            st.session_state["srp_targets"] = default_srp.copy()
+            st.rerun()
+
+    srp_df, srp_counts = evaluate_srp_watchlist(prices, st.session_state["srp_targets"])
+
+    render_kpi_row(
+        [
+            {
+                "label": "Breached Ceiling",
+                "value": str(srp_counts["Breached"]),
+                "delta": "Above target",
+                "delta_tone": "up" if srp_counts["Breached"] > 0 else "down",
+                "foot": "Latest PSA price exceeds ceiling",
+            },
+            {
+                "label": "Near Ceiling (≤3% below)",
+                "value": str(srp_counts["Near Ceiling"]),
+                "delta": "Watch closely",
+                "delta_tone": "ochre" if srp_counts["Near Ceiling"] > 0 else "neutral",
+                "foot": "Approaching configured watch level",
+            },
+            {
+                "label": "Within Target",
+                "value": str(srp_counts["Within Target"]),
+                "delta": "Comfortable margin",
+                "delta_tone": "down",
+                "foot": "More than 3% below target ceiling",
+            },
+        ],
+        cols=3,
+    )
+
+    if not srp_df.empty:
+        st.caption("Edit **Target Ceiling (₱)** directly in the table below to update breach status live:")
+        edited_srp = st.data_editor(
+            srp_df,
+            width="stretch",
+            hide_index=True,
+            disabled=[
+                "Commodity",
+                "Category",
+                "Latest Month",
+                "Latest Price (₱)",
+                "Gap (₱)",
+                "Gap (%)",
+                "Status",
+            ],
+            column_config={
+                "Latest Price (₱)": st.column_config.NumberColumn("Latest", format="₱%.2f"),
+                "Target Ceiling (₱)": st.column_config.NumberColumn(
+                    "Target Ceiling",
+                    min_value=1.0,
+                    max_value=2000.0,
+                    step=5.0,
+                    format="₱%.2f",
+                ),
+                "Gap (₱)": st.column_config.NumberColumn("Gap", format="₱%+.2f"),
+                "Gap (%)": st.column_config.NumberColumn("Gap %", format="%+.1f%%"),
+            },
+            key="srp_watchlist_editor",
+        )
+        new_targets = {
+            str(r["Commodity"]): float(r["Target Ceiling (₱)"])
+            for _, r in edited_srp.iterrows()
+        }
+        if new_targets != st.session_state["srp_targets"]:
+            st.session_state["srp_targets"] = new_targets
+            st.rerun()
+
+        st.plotly_chart(
+            _build_srp_comparison_chart(srp_df),
+            width="stretch",
+            theme=None,
+            config=PLOTLY_CONFIG,
+        )
+
+    # Section 3: Automated Statistical Price Spike Alerts Feed
+    render_section_header(
+        title="Automated Statistical Price Spike Alerts",
         subtitle="Flags unusual monthly price surges across all commodities (≥MoM threshold or ≥2.0σ above prior 6-month average).",
     )
 
@@ -1890,114 +2634,6 @@ with tab_rankings:
                     "MoM Change (%)": st.column_config.NumberColumn("MoM Change", format="%+.1f%%"),
                     "Z-Score": st.column_config.NumberColumn("Z-Score", format="%.2fσ"),
                 },
-            )
-
-    # Filtered Price Records & Export Reports
-    render_section_header(
-        title=f"Filtered Price Records & Reports — {selected_commodity}",
-        subtitle="Inspect national monthly observations or export CSV datasets and an Executive Summary Brief.",
-    )
-
-    if valid_date_selection and not filtered.empty:
-        display_data = filtered[
-            ["Geolocation", "Commodity", "Period", "Retail Price"]
-        ].copy()
-        display_data["Period"] = display_data["Period"].dt.strftime("%B %Y")
-
-        st.dataframe(
-            display_data,
-            width="stretch",
-            hide_index=True,
-            column_config={
-                "Retail Price": st.column_config.NumberColumn(
-                    f"Retail Price ({get_unit_label(selected_commodity)})", format="₱%.2f"
-                ),
-            },
-        )
-
-        brief_md = build_executive_brief_markdown(
-            priorities_df=priorities,
-            prices_df=prices,
-            anomalies_df=anomalies_all,
-            basket_meta=basket_meta,
-            weights=active_weights_raw,
-            window_desc=priority_window_desc,
-            preview_active=preview_active,
-        )
-
-        dl_col1, dl_col2, dl_col3 = st.columns(3)
-        with dl_col1:
-            st.download_button(
-                label="Download Filtered Records (CSV)",
-                data=filtered.to_csv(index=False).encode("utf-8"),
-                file_name=f"{selected_commodity}_price_records.csv",
-                mime="text/csv",
-                width="stretch",
-            )
-        with dl_col2:
-            st.download_button(
-                label="Download Priority Rankings (CSV)",
-                data=priorities.to_csv(index=False).encode("utf-8"),
-                file_name="commodity_priority_rankings.csv",
-                mime="text/csv",
-                width="stretch",
-            )
-        with dl_col3:
-            st.download_button(
-                label="Download Executive Brief (Markdown)",
-                data=brief_md.encode("utf-8"),
-                file_name="ph_food_price_executive_brief.md",
-                mime="text/markdown",
-                type="primary",
-                width="stretch",
-            )
-    else:
-        st.info("Adjust your sidebar date selection to view and download filtered price records.")
-
-    # Methodology & About
-    render_section_header(title="Methodology & Documentation")
-
-    doc_col1, doc_col2 = st.columns(2, gap="medium")
-    with doc_col1:
-        with st.expander("Methodology and Data Limitations", expanded=False):
-            st.markdown(
-                """
-                **Data source:** Philippine Statistics Authority (PSA) national retail price datasets (`₱/kg` for baseline agricultural commodities).
-
-                **Priority formula (default weights, customizable via What-If sliders):**
-                - Overall price increase: **40%**
-                - Recent three-month price increase: **30%**
-                - Price variability (CV): **30%**
-
-                Negative price changes are clipped at zero before min–max normalization (0–100). You can switch between the common **Baseline Window** and your **Selected Period** in the sidebar.
-
-                **Spike / Anomaly Detection:** Flags months with a month-over-month jump at or above the configured threshold (default 15%), or a price ≥ 2.0 standard deviations above its prior 6-month rolling average (with ≥ 5% MoM increase).
-
-                **Forecasting Models:** Compares 3-Month Simple Moving Average (`3M SMA`), Exponential Smoothing (`EWMA`, span=3), and 12-Month Seasonal Naive (`Seasonal 12M`) using 1-month-ahead backtesting (MAE, MAPE, RMSE) with shaded `± MAE` ribbons.
-
-                **Limitations:**
-                - Data represent national-level PSA averages, not city- or regional-level market prices.
-                - Bangus has no November 2026 observation in the baseline dataset.
-                - Priority scores, spike alerts, and statistical forecasts support human decision-making and are not official government classifications.
-                """
-            )
-
-    with doc_col2:
-        with st.expander("About This Decision Support System", expanded=False):
-            st.markdown(
-                """
-                **Project Overview**
-
-                The Philippine Food Commodity Price Monitoring DSS is an academic decision-support application designed to monitor national retail food prices, detect abnormal spikes, compare seasonal patterns, evaluate short-term forecasts, and reconcile external PSA CSV datasets.
-
-                **Key Capabilities**
-                - Live What-If priority weight simulation & window switching
-                - Automated price spike early-warning detection
-                - Calendar seasonality heatmaps & year-over-year overlays
-                - Equal-unit Household Food Basket inflation tracking
-                - Multi-model 1-month-ahead forecast comparison with `± MAE` bands
-                - Auto-detecting PSA wide & clean long CSV importer with audit reconciliation and Executive Brief export
-                """
             )
 
 

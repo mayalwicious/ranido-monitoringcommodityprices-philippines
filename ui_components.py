@@ -54,6 +54,15 @@ def inject_styles() -> None:
         st.markdown(f"<style>{css_text}</style>", unsafe_allow_html=True)
 
 
+def inject_motion_pause(animate: bool) -> None:
+    """Pause the moving smoke background when the user disables background animation."""
+    if not animate:
+        st.markdown(
+            "<style>body::before, body::after { animation: none !important; }</style>",
+            unsafe_allow_html=True,
+        )
+
+
 def priority_tier(score: float | None) -> tuple[str, str, str]:
     """Classify a 0-100 monitoring priority score into (label, css_class, hex_color)."""
     if score is None:
