@@ -71,6 +71,34 @@ h1, h2, h3, h4, h5, h6, p, label {
 }
 
 /* -------------------------------------------
+   INVISIBLE SCROLLBARS (SCROLL STILL WORKS)
+------------------------------------------- */
+*,
+html,
+body,
+.stApp,
+[data-testid="stAppViewContainer"],
+[data-testid="stMain"],
+section[data-testid="stSidebar"],
+[data-testid="stSidebarContent"],
+[data-testid="stSidebarUserContent"] {
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+}
+
+*::-webkit-scrollbar,
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+[data-testid="stMain"]::-webkit-scrollbar,
+section[data-testid="stSidebar"]::-webkit-scrollbar,
+[data-testid="stSidebarContent"]::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+    background: transparent !important;
+}
+
+/* -------------------------------------------
    ANIMATED CURLING EMERALD GREEN SMOKE
    Attached to html + body::before / ::after at z-index -1
    Zero overrides on .stApp/stMain position or overflow,
