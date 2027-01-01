@@ -12,26 +12,26 @@ import streamlit as st
 FONT_FAMILY = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
 
 PALETTE = {
-    "canvas": "#F8FAFC",
-    "surface": "#FFFFFF",
-    "subtle": "#F1F5F9",
-    "ink_primary": "#0F172A",
-    "ink_secondary": "#334155",
-    "ink_muted": "#64748B",
-    "grid": "#EEF2F6",
-    "axis_line": "#CBD5E1",
-    "blue": "#2563EB",
-    "blue_soft": "#EFF6FF",
-    "blue_fill": "rgba(37, 99, 235, 0.09)",
-    "emerald": "#059669",
-    "emerald_fill": "rgba(5, 150, 105, 0.09)",
-    "amber": "#D97706",
-    "amber_fill": "rgba(217, 119, 6, 0.10)",
-    "rose": "#E11D48",
-    "rose_fill": "rgba(225, 29, 72, 0.10)",
-    "slate": "#475569",
-    "indigo": "#4F46E5",
-    "teal": "#0D9488",
+    "canvas": "#070B14",
+    "surface": "#0F172A",
+    "subtle": "#1E293B",
+    "ink_primary": "#F8FAFC",
+    "ink_secondary": "#CBD5E1",
+    "ink_muted": "#94A3B8",
+    "grid": "rgba(148, 163, 184, 0.13)",
+    "axis_line": "rgba(148, 163, 184, 0.28)",
+    "blue": "#38BDF8",
+    "blue_soft": "rgba(56, 189, 248, 0.15)",
+    "blue_fill": "rgba(56, 189, 248, 0.13)",
+    "emerald": "#34D399",
+    "emerald_fill": "rgba(52, 211, 153, 0.12)",
+    "amber": "#FBBF24",
+    "amber_fill": "rgba(251, 191, 36, 0.12)",
+    "rose": "#FB7185",
+    "rose_fill": "rgba(251, 113, 133, 0.12)",
+    "slate": "#94A3B8",
+    "indigo": "#2DD4BF",
+    "teal": "#2DD4BF",
 }
 
 COMPARISON_SERIES_COLORS = [
@@ -368,8 +368,8 @@ def render_priority_assessment_card(
         f'<span class="rank-pill">#{rank} of {total}</span>'
         '</div>'
         '</div>'
-        f'<p style="font-size:0.83rem;color:#475569;line-height:1.5;margin:0 0 0.95rem 0;">'
-        f'<strong style="color:#0F172A;">{_esc(commodity)}</strong> ranks <strong style="color:#0F172A;">#{rank}</strong> among '
+        f'<p style="font-size:0.83rem;color:#CBD5E1;line-height:1.5;margin:0 0 0.95rem 0;">'
+        f'<strong style="color:#F8FAFC;">{_esc(commodity)}</strong> ranks <strong style="color:#F8FAFC;">#{rank}</strong> among '
         f'{total} monitored commodities under the active weighted priority index.'
         '</p>'
         f'{bars_html}'
@@ -455,7 +455,7 @@ def render_step_header(step_num: int, title: str, subtitle: str | None = None) -
 def render_footer(coverage_start: str, coverage_end: str) -> None:
     markup = (
         '<div class="app-footer">'
-        '<div><strong style="color:#334155;">Philippine Food Commodity Price Monitoring DSS</strong> &middot; Academic Decision Support Prototype</div>'
+        '<div><strong style="color:#E2E8F0;">Philippine Food Commodity Price Monitoring DSS</strong> &middot; Academic Decision Support Prototype</div>'
         f'<div>Data source: Philippine Statistics Authority (PSA) &middot; {_esc(coverage_start)} &ndash; {_esc(coverage_end)}</div>'
         '</div>'
     )
@@ -473,14 +473,14 @@ def apply_saas_chart_theme(
     legend_x: float = 1.0,
     legend_xanchor: str = "right",
 ) -> go.Figure:
-    """Apply unified Inter typography and Modern SaaS Light styling to any Plotly figure."""
+    """Apply unified Inter typography and Dark Mode SaaS styling to any Plotly figure."""
     default_top = 94 if (title and show_legend) else (68 if title else 28)
     effective_margin = margin or dict(l=74, r=30, t=default_top, b=62)
 
     layout_kwargs: dict = dict(
         height=height,
-        paper_bgcolor="#FFFFFF",
-        plot_bgcolor="#FFFFFF",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
         font=dict(
             family=FONT_FAMILY,
             size=12,
@@ -489,8 +489,8 @@ def apply_saas_chart_theme(
         margin=effective_margin,
         hovermode="x unified",
         hoverlabel=dict(
-            bgcolor="#FFFFFF",
-            bordercolor=PALETTE["axis_line"],
+            bgcolor="#0F172A",
+            bordercolor="rgba(148, 163, 184, 0.35)",
             font=dict(
                 family=FONT_FAMILY,
                 size=12,
@@ -505,7 +505,7 @@ def apply_saas_chart_theme(
             xanchor=legend_xanchor,
             x=legend_x,
             title_text="",
-            bgcolor="rgba(255,255,255,0)",
+            bgcolor="rgba(0,0,0,0)",
             font=dict(family=FONT_FAMILY, size=11.5, color=PALETTE["ink_secondary"]),
         ),
         xaxis=dict(

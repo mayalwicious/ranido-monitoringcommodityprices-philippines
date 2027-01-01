@@ -257,7 +257,7 @@ def _build_trend_chart(
                 marker=dict(
                     size=5,
                     color=PALETTE["blue"],
-                    line=dict(color="#FFFFFF", width=1.2),
+                    line=dict(color="#0F172A", width=1.2),
                 ),
                 fill="tozeroy",
                 fillcolor=PALETTE["blue_fill"],
@@ -274,8 +274,8 @@ def _build_trend_chart(
                 line_color=PALETTE["ink_muted"],
                 annotation_text=f" Period Avg: ₱{avg_val:,.2f} ",
                 annotation_position="top left",
-                annotation_bgcolor="rgba(255,255,255,0.92)",
-                annotation_font=dict(family=FONT_FAMILY, size=11, color=PALETTE["ink_muted"]),
+                annotation_bgcolor="rgba(15,23,42,0.88)",
+                annotation_font=dict(family=FONT_FAMILY, size=11, color=PALETTE["ink_secondary"]),
             )
 
         if len(primary_df) >= 3:
@@ -295,7 +295,7 @@ def _build_trend_chart(
                         symbol="diamond",
                         size=9.5,
                         color=PALETTE["rose"],
-                        line=dict(color="#FFFFFF", width=1.8),
+                        line=dict(color="#0F172A", width=1.8),
                     ),
                     hovertemplate="<b>Period Peak (%{x|%b %Y})</b><br>₱%{y:,.2f}<extra></extra>",
                 )
@@ -313,7 +313,7 @@ def _build_trend_chart(
                         symbol="circle",
                         size=9,
                         color=PALETTE["emerald"],
-                        line=dict(color="#FFFFFF", width=1.8),
+                        line=dict(color="#0F172A", width=1.8),
                     ),
                     hovertemplate="<b>Period Low (%{x|%b %Y})</b><br>₱%{y:,.2f}<extra></extra>",
                 )
@@ -330,7 +330,7 @@ def _build_trend_chart(
                         symbol="triangle-up",
                         size=11,
                         color=PALETTE["amber"],
-                        line=dict(color="#FFFFFF", width=1.5),
+                        line=dict(color="#0F172A", width=1.5),
                     ),
                     customdata=commodity_spikes["Trigger Reason"],
                     hovertemplate=(
@@ -398,8 +398,8 @@ def _build_trend_chart(
                 line_color=PALETTE["ink_muted"],
                 annotation_text=" Baseline = 100 ",
                 annotation_position="bottom left",
-                annotation_bgcolor="rgba(255,255,255,0.92)",
-                annotation_font=dict(family=FONT_FAMILY, size=11, color=PALETTE["ink_muted"]),
+                annotation_bgcolor="rgba(15,23,42,0.88)",
+                annotation_font=dict(family=FONT_FAMILY, size=11, color=PALETTE["ink_secondary"]),
             )
             yaxis_label = "Indexed Price (Start = 100)"
             chart_title = "Indexed Peer Comparison"
@@ -426,9 +426,9 @@ def _build_trend_chart(
             xanchor="left",
             y=1.03,
             yanchor="bottom",
-            bgcolor=PALETTE["canvas"],
-            activecolor="#DBEAFE",
-            bordercolor=PALETTE["axis_line"],
+            bgcolor="rgba(15, 23, 42, 0.85)",
+            activecolor="rgba(56, 189, 248, 0.25)",
+            bordercolor="rgba(148, 163, 184, 0.30)",
             borderwidth=1,
             font=dict(family=FONT_FAMILY, size=11, color=PALETTE["ink_primary"]),
             buttons=[
@@ -456,12 +456,12 @@ def _build_seasonality_heatmap(pivot_df: pd.DataFrame, commodity: str) -> go.Fig
             y=[str(yr) for yr in pivot_df.index],
             text=text_matrix,
             texttemplate="%{text}",
-            textfont=dict(family=FONT_FAMILY, size=10.5),
+            textfont=dict(family=FONT_FAMILY, size=10.5, color="#F8FAFC"),
             colorscale=[
-                [0.0, "#EFF6FF"],
-                [0.35, "#BFDBFE"],
-                [0.65, "#60A5FA"],
-                [0.85, "#F59E0B"],
+                [0.0, "#0F172A"],
+                [0.32, "#0C4A6E"],
+                [0.62, "#0284C7"],
+                [0.82, "#D97706"],
                 [1.0, "#E11D48"],
             ],
             hoverongaps=False,
@@ -497,7 +497,7 @@ def _build_yoy_overlay_chart(pivot_df: pd.DataFrame, commodity: str) -> go.Figur
     latest_year = years[-1] if years else None
     prev_year = years[-2] if len(years) >= 2 else None
 
-    muted_palette = ["#CBD5E1", "#94A3B8", "#64748B", "#475569", "#0D9488"]
+    muted_palette = ["#475569", "#64748B", "#94A3B8", "#0EA5E9", "#2DD4BF"]
 
     for idx, yr in enumerate(years):
         row_vals = pivot_df.loc[yr]
@@ -574,7 +574,7 @@ def _build_forecast_suite_chart(
                 x=band_x + band_x[::-1],
                 y=upper + lower[::-1],
                 fill="toself",
-                fillcolor="rgba(37, 99, 235, 0.08)",
+                fillcolor="rgba(56, 189, 248, 0.13)",
                 line=dict(color="rgba(0,0,0,0)"),
                 name=f"±MAE Band ({primary_key}: ±₱{mae:,.2f})",
                 hoverinfo="skip",
@@ -643,13 +643,13 @@ def _build_forecast_suite_chart(
                 symbol="diamond",
                 size=11,
                 color=PALETTE["rose"],
-                line=dict(color="#FFFFFF", width=2),
+                line=dict(color="#0F172A", width=2),
             ),
             error_y=dict(
                 type="constant",
                 value=next_mae if show_band else 0,
                 visible=show_band,
-                color="rgba(225, 29, 72, 0.55)",
+                color="rgba(251, 113, 133, 0.65)",
                 thickness=1.6,
                 width=6,
             ),
@@ -750,8 +750,8 @@ def _build_basket_chart(basket_df: pd.DataFrame, mode: str) -> go.Figure:
             line_color=PALETTE["ink_muted"],
             annotation_text=" Baseline = 100 ",
             annotation_position="bottom left",
-            annotation_bgcolor="rgba(255,255,255,0.92)",
-            annotation_font=dict(family=FONT_FAMILY, size=11, color=PALETTE["ink_muted"]),
+            annotation_bgcolor="rgba(15,23,42,0.88)",
+            annotation_font=dict(family=FONT_FAMILY, size=11, color=PALETTE["ink_secondary"]),
         )
 
     apply_saas_chart_theme(
@@ -838,7 +838,7 @@ def _build_priority_matrix_chart(
     sizes = [max(13.0, float(s) * 0.34 + 10.0) for s in df["Monitoring Priority Score"]]
     border_widths = [2.8 if c == selected_commodity else 1.4 for c in df["Commodity"]]
     border_colors = [
-        PALETTE["ink_primary"] if c == selected_commodity else "#FFFFFF"
+        PALETTE["ink_primary"] if c == selected_commodity else "#0F172A"
         for c in df["Commodity"]
     ]
 
@@ -852,7 +852,7 @@ def _build_priority_matrix_chart(
                 marker=dict(
                     size=sizes,
                     color=colors,
-                    opacity=0.88,
+                    opacity=0.90,
                     line=dict(color=border_colors, width=border_widths),
                 ),
                 customdata=df["Monitoring Priority Score"],
@@ -956,7 +956,7 @@ def _build_priority_matrix_chart(
             showarrow=True,
             arrowhead=0,
             arrowwidth=1 if dist > 28 else 0.1,
-            arrowcolor="rgba(148, 163, 184, 0.7)" if dist > 28 else "rgba(0, 0, 0, 0)",
+            arrowcolor="rgba(148, 163, 184, 0.55)" if dist > 28 else "rgba(0, 0, 0, 0)",
             ax=best_offset[0],
             ay=best_offset[1],
             font=dict(
@@ -964,7 +964,7 @@ def _build_priority_matrix_chart(
                 size=10.5,
                 color=PALETTE["ink_primary"] if is_selected else PALETTE["ink_secondary"],
             ),
-            bgcolor="rgba(255,255,255,0.88)",
+            bgcolor="rgba(15,23,42,0.84)",
             borderpad=2,
         )
 
@@ -978,8 +978,8 @@ def _build_priority_matrix_chart(
             line_width=1.2,
             annotation_text=f" Avg CV ({avg_cv:.1f}%) ",
             annotation_position="top right",
-            annotation_bgcolor="rgba(255,255,255,0.92)",
-            annotation_font=dict(family=FONT_FAMILY, size=10.5, color=PALETTE["ink_muted"]),
+            annotation_bgcolor="rgba(15,23,42,0.88)",
+            annotation_font=dict(family=FONT_FAMILY, size=10.5, color=PALETTE["ink_secondary"]),
         )
 
     apply_saas_chart_theme(
