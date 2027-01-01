@@ -47,11 +47,23 @@ def _esc(value: object) -> str:
 
 
 def inject_styles() -> None:
-    """Inject the Modern SaaS Light CSS with unified Inter typography."""
+    """Inject the Dark Mode CSS with unified Inter typography and moving smoke backdrop."""
     css_path = Path(__file__).resolve().parent / "styles.css"
     if css_path.exists():
         css_text = css_path.read_text(encoding="utf-8")
         st.markdown(f"<style>{css_text}</style>", unsafe_allow_html=True)
+
+    smoke_markup = (
+        '<div class="smoke-backdrop" aria-hidden="true">'
+        '<div class="smoke-layer smoke-wisp-a"></div>'
+        '<div class="smoke-layer smoke-wisp-b"></div>'
+        '<div class="smoke-plume smoke-plume-1"></div>'
+        '<div class="smoke-plume smoke-plume-2"></div>'
+        '<div class="smoke-plume smoke-plume-3"></div>'
+        '<div class="smoke-plume smoke-plume-4"></div>'
+        '</div>'
+    )
+    st.markdown(smoke_markup, unsafe_allow_html=True)
 
 
 def priority_tier(score: float | None) -> tuple[str, str, str]:

@@ -71,104 +71,222 @@ h1, h2, h3, h4, h5, h6, p, label {
 }
 
 /* -------------------------------------------
-   ANIMATED LIVING DARK BACKGROUND
-   Smooth GPU-accelerated drifting ambient aurora
+   ANIMATED MOVING SMOKE BACKGROUND
+   Multi-layer wispy fractal smoke + billowing plumes
 ------------------------------------------- */
-@keyframes auroraDriftPrimary {
+@keyframes smokeDriftA {
     0% {
-        transform: translate3d(-6%, -4%, 0) scale(1);
-    }
-    33% {
-        transform: translate3d(8%, 6%, 0) scale(1.09);
-    }
-    66% {
-        transform: translate3d(-3%, 10%, 0) scale(0.96);
-    }
-    100% {
-        transform: translate3d(-6%, -4%, 0) scale(1);
-    }
-}
-
-@keyframes auroraDriftSecondary {
-    0% {
-        transform: translate3d(6%, 8%, 0) scale(1.04);
-    }
-    40% {
-        transform: translate3d(-8%, -5%, 0) scale(0.95);
-    }
-    75% {
-        transform: translate3d(4%, -9%, 0) scale(1.08);
-    }
-    100% {
-        transform: translate3d(6%, 8%, 0) scale(1.04);
-    }
-}
-
-@keyframes subtleFlowGradient {
-    0% {
-        background-position: 0% 50%;
+        transform: translate3d(-8%, 4%, 0) scale(1.12) rotate(0deg);
+        opacity: 0.48;
     }
     50% {
-        background-position: 100% 50%;
+        transform: translate3d(6%, -7%, 0) scale(1.24) rotate(4deg);
+        opacity: 0.68;
     }
     100% {
-        background-position: 0% 50%;
+        transform: translate3d(-8%, 4%, 0) scale(1.12) rotate(0deg);
+        opacity: 0.48;
+    }
+}
+
+@keyframes smokeDriftB {
+    0% {
+        transform: translate3d(7%, -5%, 0) scale(1.18) rotate(-3deg);
+        opacity: 0.36;
+    }
+    50% {
+        transform: translate3d(-7%, 6%, 0) scale(1.06) rotate(3deg);
+        opacity: 0.58;
+    }
+    100% {
+        transform: translate3d(7%, -5%, 0) scale(1.18) rotate(-3deg);
+        opacity: 0.36;
+    }
+}
+
+@keyframes smokeRiseOne {
+    0% {
+        transform: translate3d(-12%, 22%, 0) scale(0.95, 1.1) rotate(-10deg);
+        opacity: 0.25;
+    }
+    35% {
+        transform: translate3d(6%, 2%, 0) scale(1.18, 0.96) rotate(4deg);
+        opacity: 0.55;
+    }
+    70% {
+        transform: translate3d(18%, -16%, 0) scale(1.26, 1.08) rotate(12deg);
+        opacity: 0.42;
+    }
+    100% {
+        transform: translate3d(-12%, 22%, 0) scale(0.95, 1.1) rotate(-10deg);
+        opacity: 0.25;
+    }
+}
+
+@keyframes smokeRiseTwo {
+    0% {
+        transform: translate3d(16%, 18%, 0) scale(1.05, 0.92) rotate(8deg);
+        opacity: 0.28;
+    }
+    45% {
+        transform: translate3d(-6%, -6%, 0) scale(1.22, 1.12) rotate(-6deg);
+        opacity: 0.54;
+    }
+    80% {
+        transform: translate3d(-18%, -20%, 0) scale(1.08, 1.18) rotate(-14deg);
+        opacity: 0.34;
+    }
+    100% {
+        transform: translate3d(16%, 18%, 0) scale(1.05, 0.92) rotate(8deg);
+        opacity: 0.28;
+    }
+}
+
+@keyframes smokeSwirlThree {
+    0% {
+        transform: translate3d(-15%, -10%, 0) scale(1.0) rotate(0deg);
+        opacity: 0.22;
+    }
+    50% {
+        transform: translate3d(14%, 10%, 0) scale(1.25) rotate(10deg);
+        opacity: 0.48;
+    }
+    100% {
+        transform: translate3d(-15%, -10%, 0) scale(1.0) rotate(0deg);
+        opacity: 0.22;
+    }
+}
+
+@keyframes smokeSwirlFour {
+    0% {
+        transform: translate3d(10%, -14%, 0) scale(1.12) rotate(-6deg);
+        opacity: 0.24;
+    }
+    50% {
+        transform: translate3d(-12%, 14%, 0) scale(0.96) rotate(8deg);
+        opacity: 0.46;
+    }
+    100% {
+        transform: translate3d(10%, -14%, 0) scale(1.12) rotate(-6deg);
+        opacity: 0.24;
     }
 }
 
 .stApp {
-    background-color: var(--bg-canvas);
-    background-image: linear-gradient(125deg, #060911 0%, #091224 45%, #071620 75%, #060A14 100%);
-    background-size: 260% 260%;
-    animation: subtleFlowGradient 24s ease-in-out infinite;
+    background-color: #05070B;
+    background-image: radial-gradient(ellipse at 50% 100%, #0D1422 0%, #060910 58%, #04060A 100%);
     color: var(--ink-primary);
     position: relative;
     overflow-x: hidden;
 }
 
-/* Moving luminous ambient orbs behind content */
-.stApp::before,
-.stApp::after {
-    content: "";
+.smoke-backdrop {
     position: fixed;
-    inset: -20%;
+    inset: 0;
+    overflow: hidden;
     pointer-events: none;
     z-index: 0;
-    will-change: transform;
 }
 
-.stApp::before {
-    background:
-        radial-gradient(circle at 22% 24%, rgba(14, 165, 233, 0.22) 0%, rgba(14, 165, 233, 0.06) 28%, transparent 56%),
-        radial-gradient(circle at 78% 72%, rgba(16, 185, 129, 0.18) 0%, rgba(16, 185, 129, 0.05) 30%, transparent 55%);
-    animation: auroraDriftPrimary 18s ease-in-out infinite;
+/* Wispy organic fractal-noise smoke sheets */
+.smoke-layer {
+    position: absolute;
+    inset: -22%;
+    background-repeat: repeat;
+    background-size: 920px 920px;
+    mix-blend-mode: screen;
+    will-change: transform, opacity;
 }
 
-.stApp::after {
-    background:
-        radial-gradient(circle at 76% 20%, rgba(59, 130, 246, 0.20) 0%, rgba(59, 130, 246, 0.05) 26%, transparent 52%),
-        radial-gradient(circle at 26% 80%, rgba(20, 184, 166, 0.17) 0%, rgba(20, 184, 166, 0.04) 28%, transparent 54%);
-    animation: auroraDriftSecondary 23s ease-in-out infinite;
+.smoke-wisp-a {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='640'%3E%3Cfilter id='s1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.011 0.016' numOctaves='5' seed='7'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.72  0 0 0 0 0.80  0 0 0 0 0.88  0 0 0 0.34 -0.14'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23s1)'/%3E%3C/svg%3E");
+    filter: blur(22px);
+    animation: smokeDriftA 22s ease-in-out infinite;
+}
+
+.smoke-wisp-b {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='640'%3E%3Cfilter id='s2'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.015 0.009' numOctaves='4' seed='23'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.35  0 0 0 0 0.68  0 0 0 0 0.84  0 0 0 0.30 -0.13'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23s2)'/%3E%3C/svg%3E");
+    filter: blur(28px);
+    animation: smokeDriftB 29s ease-in-out infinite;
+}
+
+/* Soft billowing smoke plumes */
+.smoke-plume {
+    position: absolute;
+    border-radius: 48% 52% 62% 38% / 44% 58% 42% 56%;
+    filter: blur(78px);
+    mix-blend-mode: screen;
+    will-change: transform, opacity;
+}
+
+.smoke-plume-1 {
+    width: 62vw;
+    height: 46vh;
+    left: -8vw;
+    bottom: -6vh;
+    background: radial-gradient(ellipse at 45% 50%, rgba(203, 213, 225, 0.24) 0%, rgba(148, 163, 184, 0.11) 42%, transparent 74%);
+    animation: smokeRiseOne 19s ease-in-out infinite;
+}
+
+.smoke-plume-2 {
+    width: 58vw;
+    height: 48vh;
+    right: -10vw;
+    bottom: 4vh;
+    background: radial-gradient(ellipse at 55% 48%, rgba(56, 189, 248, 0.20) 0%, rgba(148, 163, 184, 0.10) 44%, transparent 75%);
+    animation: smokeRiseTwo 24s ease-in-out infinite;
+}
+
+.smoke-plume-3 {
+    width: 54vw;
+    height: 42vh;
+    left: 22vw;
+    top: 8vh;
+    background: radial-gradient(ellipse at 50% 50%, rgba(148, 163, 184, 0.18) 0%, rgba(45, 212, 191, 0.08) 46%, transparent 74%);
+    animation: smokeSwirlThree 27s ease-in-out infinite;
+}
+
+.smoke-plume-4 {
+    width: 48vw;
+    height: 38vh;
+    right: 12vw;
+    top: -6vh;
+    background: radial-gradient(ellipse at 50% 50%, rgba(226, 232, 240, 0.16) 0%, rgba(56, 189, 248, 0.08) 45%, transparent 72%);
+    animation: smokeSwirlFour 31s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .stApp,
-    .stApp::before,
-    .stApp::after {
+    .smoke-layer,
+    .smoke-plume {
         animation: none !important;
     }
 }
 
-/* Ensure app content layers cleanly above animated background */
-[data-testid="stAppViewContainer"],
-[data-testid="stMain"],
-section[data-testid="stSidebar"] {
+/* Ensure app content layers cleanly above animated smoke */
+[data-testid="stAppViewContainer"] {
+    background: transparent !important;
     position: relative;
     z-index: 1;
 }
 
-[data-testid="stAppViewContainer"] {
-    background: transparent !important;
+section[data-testid="stSidebar"] {
+    position: relative;
+    z-index: 3;
+}
+
+.block-container [data-testid="stElementContainer"] {
+    position: relative;
+    z-index: 2;
+}
+
+.block-container [data-testid="stElementContainer"]:has(.smoke-backdrop) {
+    position: static !important;
+    z-index: 0 !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
 }
 
 /* Clear Streamlit's fixed top toolbar cleanly so h1 is never clipped or blurred */
